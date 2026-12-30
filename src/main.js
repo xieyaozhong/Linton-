@@ -32,13 +32,14 @@ class App {
     this.resize(); addEventListener('resize', () => this.resize()); this.setPose(this.poses().gate);
     await this.w.load(); this.props(); U.uEnv.value = this.w.image('env.webp', { mip: true }); U.uEnv.value.wrapS = THREE.RepeatWrapping; U.uEnvMix.value = 1;
     this.xuan = null; const pj = new Image(); pj.src = base + 'tex_paper.webp'; await Promise.all([this.w.textures(), pj.decode().then(() => (this.xuan = pj)).catch(() => {})]);
-    await this.dress(); this.restore(); this.warm(); this.clock = performance.now(); r.setAnimationLoop((n) => this.frame(n)); await new Promise((k) => requestAnimationFrame(() => requestAnimationFrame(k))); body.classList.add('ready'); this.ready = true;
+    await this.dress(); this.restore(); await this.warm(); this.clock = performance.now(); r.setAnimationLoop((n) => this.frame(n)); await new Promise((k) => requestAnimationFrame(() => requestAnimationFrame(k))); body.classList.add('ready'); this.ready = true;
     if (this.wantIn) this.enter();
   }
 
-  // draw everything once, unseen, so nothing stutters when the doors open or the first sheet burns
-  warm() {
-    const { r, w } = this, keep = FX.burningPaper(0.1, 0.1, 1, 1); keep.userData.u.map.value = this.jossTex; keep.position.set(0, 1, -3); this.inside.add(keep); const j = this.makeSet(); j.g.position.set(0, 1, -3);
+  // build every shader in the background, then draw everything once, unseen,
+  // so nothing stutters when the doors open or the first sheet burns
+  async warm() {
+    const { r, w } = this, keep = FX.burningPaper(0.1, 0.1, 1, 1); keep.userData.u.map.value = this.jossTex; keep.position.set(0, 1, -3); this.inside.add(keep); const j = this.makeSet(); j.g.position.set(0, 1, -3); await r.compileAsync(this.scene, this.cam);
     const was = [w.hall, this.inside, this.fires, ...this.tea.map((c) => c.d)].map((o) => [o, o.visible]); for (const [o] of was) o.visible = true; r.setViewport(0, 0, 32, 48);
     for (const n of ['gate', 'hall', 'fire']) { this.setPose(this.poses()[n]); this.cam.position.copy(this.pose.p); this.cam.lookAt(this.pose.t); this.cam.updateMatrixWorld(); r.render(this.scene, this.cam); }
     r.setViewport(0, 0, innerWidth, innerHeight); r.clear(); for (const [o, v] of was) o.visible = v; keep.visible = false; this.inside.remove(j.g); this.setPose(this.poses().gate);
