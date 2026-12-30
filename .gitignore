@@ -1,0 +1,4 @@
+node_modules/
+tools/work/
+tools/venv/
+__pycache__/

@@ -1,0 +1,13 @@
+{
+  "name": "linton",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=esm --minify --target=es2021,safari16.4 --legal-comments=eof --outfile=app.js",
+    "dev": "esbuild src/main.js --bundle --format=esm --outfile=app.js --servedir=."
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}
