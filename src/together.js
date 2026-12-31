@@ -45,7 +45,7 @@ export function setupTogether(app) {
   const wire = () => { const e = $('#wire'); if (e) e.textContent = !kin.room ? '' : kin.live ? '稱呼、佈置和祭拜的紀錄會先加密再傳，拿到連結的人才看得懂。信的內容不會傳出去。' : navigator.onLine === false ? '現在沒有網路，連上後就會看到親友。' : '正在連線，連上後就會看到親友。'; };
   function show() {
     const here = [...kin.here.values()].sort((a, b) => a.j - b.j), n = here.length; $('#within').textContent = n && app.state === 'gate' ? `${both(here)}在堂內` : ''; app.words?.();
-    top.textContent = n === 1 && [...who(here[0])].length < 5 && here[0].n ? `${here[0].n}在堂` : n ? `${many(n)}位在堂` : kin.room ? '親友' : '請親友來'; top.classList.toggle('lit', n > 0); if (app.sheet !== 'kin') return;
+    top.textContent = n === 1 && [...who(here[0])].length < 5 && here[0].n ? `${here[0].n}在堂` : n ? `${many(n)}位親友在堂` : kin.room ? '親友' : '請親友來'; top.classList.toggle('lit', n > 0); if (app.sheet !== 'kin') return;
     const me = { id: kin.id, me: true, n: kin.me.n, f: kin.me.f, j: kin.since || now() }, past = kin.room ? kin.pages().filter((p) => !p.me && !kin.here.has(p.id) && p.l) : []; $('#present').replaceChildren(...(kin.inside ? [me, ...here] : here).map((p) => row(p, true))); $('#alone').hidden = n > 0; $('#alone').textContent = kin.room ? '現在只有你。親友推門進來，就會跪在你身旁。' : '把連結傳給親友。他們推門進來，就會跪在你身旁，上的香也插在同一個香爐裡。';
     $('#book').hidden = !past.length; $('#past').replaceChildren(...past.slice(0, 60).map((p) => row(p, false))); wire();
   }
