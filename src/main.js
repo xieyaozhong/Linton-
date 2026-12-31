@@ -7,6 +7,7 @@ import { store, encode, decode, clean } from './store.js';
 import { DEFAULT, LIAOE, today, shichen, cn } from './content.js';
 import { setupPanels } from './panels.js';
 import { YUJI } from './coverage.js';
+import { load, redevelop } from './photo.js';
 
 const $ = (s) => document.querySelector(s), body = document.body, base = 'assets/';
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -24,6 +25,7 @@ class App {
   async boot() {
     Sign.setBrushCoverage(YUJI);
     const h = /[#&]t=([\w-]+)/.exec(location.hash); if (h) { const d = await decode(h[1]); if (d) { this.hall = d.hall; this.photo = d.photo; this.guest = true; let k = 5381; for (const c of h[1].slice(0, 400)) k = ((k * 33) ^ c.charCodeAt(0)) >>> 0; this.at = '.' + k.toString(36); } }
+    if (!this.guest && this.photo && 'mono' in this.photo) try { this.photo = await redevelop(this.photo); store.put('photo', this.photo); } catch { this.photo = null; }
     this.words(); setupPanels(this); this.bind();
     const cv = $('#c'); let r; try { r = this.r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch { body.classList.add('flat'); $('#hint').textContent = '這個瀏覽器打不開立體畫面，換一個瀏覽器試試。'; return; }
     r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = 1; r.outputColorSpace = THREE.SRGBColorSpace; r.setClearColor(0x050302, 1); U.uExpo.value = 2.4;
@@ -31,7 +33,7 @@ class App {
     this.w = new World(base, Math.min(8, r.capabilities.getMaxAnisotropy())); this.scene.add(this.w.root); this.w.hall.visible = false;
     this.resize(); addEventListener('resize', () => this.resize()); this.setPose(this.poses().gate);
     await this.w.load(); this.props(); U.uEnv.value = this.w.image('env.webp', { mip: true }); U.uEnv.value.wrapS = THREE.RepeatWrapping; U.uEnvMix.value = 1;
-    this.xuan = null; const pj = new Image(); pj.src = base + 'tex_paper.webp'; await Promise.all([this.w.textures(), pj.decode().then(() => (this.xuan = pj)).catch(() => {})]);
+    await Promise.all([this.w.textures(), load(base + 'tex_paper.webp').then((i) => (this.xuan = i)).catch(() => {}), load(base + 'tex_wood_table.webp').then((i) => (this.board = i)).catch(() => {})]);
     await this.dress(); this.restore(); await this.warm(); this.clock = performance.now(); r.setAnimationLoop((n) => this.frame(n)); await new Promise((k) => requestAnimationFrame(() => requestAnimationFrame(k))); body.classList.add('ready'); this.ready = true;
     if (this.wantIn) this.enter();
   }
@@ -39,10 +41,10 @@ class App {
   // build every shader in the background, then draw everything once, unseen,
   // so nothing stutters when the doors open or the first sheet burns
   async warm() {
-    const { r, w } = this, keep = FX.burningPaper(0.1, 0.1, 1, 1); keep.userData.u.map.value = this.jossTex; keep.position.set(0, 1, -3); this.inside.add(keep); const j = this.makeSet(); j.g.position.set(0, 1, -3); await r.compileAsync(this.scene, this.cam);
+    const { r, w } = this, keep = FX.burningPaper(0.1, 0.1, 1, 1); keep.userData.u.map.value = this.jossTex; keep.position.set(0, 1, -3); this.inside.add(keep); const j = this.makeSet(); j.g.position.set(0, 1, -3); const spare = (this.spare = this.hang({ map: Sign.softShadow(), w: 0.1, h: 0.1 }, 1)); this.inside.add(spare); await r.compileAsync(this.scene, this.cam);
     const was = [w.hall, this.inside, this.fires, ...this.tea.map((c) => c.d)].map((o) => [o, o.visible]); for (const [o] of was) o.visible = true; r.setViewport(0, 0, 32, 48);
     for (const n of ['gate', 'hall', 'fire']) { this.setPose(this.poses()[n]); this.cam.position.copy(this.pose.p); this.cam.lookAt(this.pose.t); this.cam.updateMatrixWorld(); r.render(this.scene, this.cam); }
-    r.setViewport(0, 0, innerWidth, innerHeight); r.clear(); for (const [o, v] of was) o.visible = v; keep.visible = false; this.inside.remove(j.g); this.setPose(this.poses().gate);
+    r.setViewport(0, 0, innerWidth, innerHeight); r.clear(); for (const [o, v] of was) o.visible = v; keep.visible = false; this.inside.remove(j.g, spare); this.setPose(this.poses().gate);
   }
 
   // ---- view
@@ -54,13 +56,14 @@ class App {
       altar: { p: v(0, 1.50, port ? -2.05 : -2.35), t: v(0, 1.30, -4.6), f: port ? F(56) : 50 },
       table: { p: v(0, 1.46, port ? -2.72 : -2.85), t: v(0, 0.93, -3.98), f: port ? F(54) : 46 },
       tablet: { p: v(0, 1.42, port ? -4.20 : -4.12), t: v(0, port ? 1.42 : 1.36, -5.06), f: port ? F(50) : 44 },
-      photo: { p: v(0, 1.95, port ? -3.75 : -3.75), t: v(0, 2.08, -5.44), f: port ? F(44) : 40 },
+      photo: { p: v(0, 1.92, port ? -2.85 : -3.55), t: v(0, port ? 2.00 : innerHeight < 560 ? 1.93 : 2.04, -5.44), f: port ? F(46) : innerHeight < 560 ? 48 : 42 },
+      face: { p: v(0, 1.98, port ? -2.20 : -3.30), t: v(0, 2.08, -5.44), f: port ? 50 : 44 },
       lay: { p: v(0, 1.95, port ? 0.35 : -0.6), t: v(0, port ? 2.12 : 1.95, -5.2), f: port ? 66 : 50 },
       fire: { p: v(port ? 0.36 : 0.20, 1.34, port ? -1.02 : -1.10), t: v(port ? 0.74 : 0.60, port ? 0.86 : 0.66, -2.86), f: port ? F(56) : 50 },
     };
   }
   setPose(q) { this.pose.p.copy(q.p); this.pose.t.copy(q.t); this.pose.f = q.f; }
-  go(name, s = 1.8, e = ease) { const a = { p: this.pose.p.clone(), t: this.pose.t.clone(), f: this.pose.f }, b = this.poses()[name]; this.where = name; body.classList.toggle('near', name !== 'hall'); this.look.ty = this.look.tp = this.look.tz = 0; return this.tween(REDUCED ? 0.01 : s, (k) => { this.pose.p.lerpVectors(a.p, b.p, k); this.pose.t.lerpVectors(a.t, b.t, k); this.pose.f = lerp(a.f, b.f, k); }, e, 'cam'); }
+  go(name, s = 1.8, e = ease) { const a = { p: this.pose.p.clone(), t: this.pose.t.clone(), f: this.pose.f }, b = this.poses()[name]; this.where = name; body.classList.toggle('near', name !== 'hall'); this.tag(); this.look.ty = this.look.tp = this.look.tz = 0; return this.tween(REDUCED ? 0.01 : s, (k) => { this.pose.p.lerpVectors(a.p, b.p, k); this.pose.t.lerpVectors(a.t, b.t, k); this.pose.f = lerp(a.f, b.f, k); }, e, 'cam'); }
   resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, w * h > 1.6e6 ? 1.5 : 2.25); this.r.setPixelRatio(d); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.px = h * d; if (this.where || this.state === 'gate') this.setPose(this.poses()[this.where || 'gate']); }
 
   // ---- time
@@ -83,7 +86,7 @@ class App {
     if (!REDUCED) { c.position.x += 0.010 * Math.sin(this.t * 0.31); c.position.y += 0.007 * Math.sin(this.t * 0.43 + 1); } c.position.y -= this.bow * 0.16; c.lookAt(q.t.x, q.t.y, q.t.z); c.rotateX(-this.bow * 0.42); c.fov = q.f; const g5 = 1 - Math.exp(-dt * 5); this.shift += (this.tshift - this.shift) * g5; this.side += (this.tside - this.side) * g5;
     if (Math.abs(this.shift) + Math.abs(this.side) > 0.001) c.setViewOffset(innerWidth, innerHeight, this.side * innerWidth, this.shift * innerHeight, innerWidth, innerHeight); else if (c.view) c.clearViewOffset(); c.updateProjectionMatrix(); c.updateMatrixWorld();
     if (this.sparks) { const pr = this.px / Math.tan((c.fov * Math.PI) / 360) * 0.5; this.sparks.mesh.material.uniforms.uPx.value = pr; this.motes.material.uniforms.uPx.value = pr; }
-    if (this.held) this.held.follow();
+    if (this.held) this.held.follow(); this.pin();
   }
 
   // ---- things that are not baked
@@ -93,7 +96,7 @@ class App {
     const [bx, by, bz] = E.brazier; FX.FIREPOS.value.copy(P(bx, by, bz + 0.16)); this.br = P(bx, by, bz); this.fires = FX.fire(this.br); this.fires.visible = false; this.sparks = new FX.Sparks(); this.rise = new FX.Words(); this.motes = FX.dust(); this.inside.add(this.fires, this.sparks.mesh, this.rise.mesh, this.motes);
     this.petal = FX.lit([0.86, 0.85, 0.79], { side: THREE.DoubleSide, ao: true, amb: 1.6 }); this.green = FX.lit([0.10, 0.17, 0.065], { side: THREE.DoubleSide, ao: true, amb: 1.6 }); this.fgeo = [1, 2, 3].map(FX.flowerGeometry);
     this.tea = [0, 1, 2].map((i) => { const [x, y, z] = E['cup' + i], g = new THREE.Group(); g.position.copy(P(x, y, z)); const d = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), FX.lit([0.40, 0.145, 0.010], { gloss: 0.010, amb: 2 })); d.visible = false; const s = FX.smoke(0.11, 0.24, 1, 0.42); s.position.y = 0.034; g.add(d, s); this.inside.add(g); return { d, s, level: 0 }; });
-    this.hits = [['tablet', [0, 5.02, 1.31], [0.26, 0.2, 0.52]], ['photo', [0, 5.42, 2.1], [0.62, 0.1, 0.78]], ['incense', [0, 4.03, 0.99], [0.34, 0.3, 0.36]], ['bowl', [0.365, 3.875, 0.92], [0.20, 0.2, 0.18]], ['fish', [-0.365, 3.875, 0.92], [0.20, 0.22, 0.18]], ['tea', [0, 3.75, 0.88], [0.28, 0.12, 0.09]], ['flower', [-0.86, 5.05, 1.42], [0.36, 0.3, 0.76]], ['flower', [0.86, 5.05, 1.42], [0.36, 0.3, 0.76]], ['paper', [0.74, 2.86, 0.2], [0.5, 0.5, 0.45]]].map(([n, c, s]) => { const h = new THREE.Mesh(new THREE.BoxGeometry(s[0], s[2], s[1])); h.position.copy(P(...c)); h.name = n; h.updateMatrixWorld(); return h; });
+    this.hits = [['tablet', [0, 5.02, 1.31], [0.26, 0.2, 0.52]], ['photo', [0, 5.42, 2.1], [0.98, 0.1, 0.78]], ['incense', [0, 4.03, 0.99], [0.34, 0.3, 0.36]], ['bowl', [0.365, 3.875, 0.92], [0.20, 0.2, 0.18]], ['fish', [-0.365, 3.875, 0.92], [0.20, 0.22, 0.18]], ['tea', [0, 3.75, 0.88], [0.28, 0.12, 0.09]], ['flower', [-0.86, 5.05, 1.42], [0.36, 0.3, 0.76]], ['flower', [0.86, 5.05, 1.42], [0.36, 0.3, 0.76]], ['paper', [0.74, 2.86, 0.2], [0.5, 0.5, 0.45]]].map(([n, c, s]) => { const h = new THREE.Mesh(new THREE.BoxGeometry(s[0], s[2], s[1])); h.position.copy(P(...c)); h.name = n; h.updateMatrixWorld(); return h; });
     this.jossTex = FX.lit && Sign.joss(); this.gateLight(1);
   }
   gateLight(k) { U.uPaper.value = k; for (const g of this.lamps) g.material.uniforms.uA.value = g.userData.k * k; }
@@ -105,16 +108,36 @@ class App {
     if (all || part === 'tablet') set('tablet', Sign.tablet({ text: h.tablet, born: h.born, died: h.died }), 288, 752);
     if (all || part === 'lantern') set('lantern', Sign.lantern(h.lantern || '奠'));
     if (all || part === 'notice') { w.notice.visible = !!h.notice; if (h.notice) set('notice', Sign.notice(h.notice)); }
-    if (all || part === 'photo') jobs.push(this.picture()); if (all) set('scrolls', Sign.scrolls(LIAOE));
+    if (all || part === 'photo') jobs.push(this.picture()); if (all || part === 'name') jobs.push(this.boards()); if (all) set('scrolls', Sign.scrolls(LIAOE));
     await Promise.all(jobs); this.words();
   }
   async picture() {
-    let img = null; if (this.photo?.src) { img = new Image(); img.src = this.photo.src; try { await img.decode(); } catch { img = null; } }
-    this.w.sign('portrait', await Sign.portrait({ img, mono: this.photo?.mono, word: '念' }, this.xuan));
+    const src = this.photo?.src; if (src !== this.shotSrc) { this.shotSrc = src; try { this.shot = src ? await load(src) : null; } catch { this.shot = null; } }
+    this.w.sign('portrait', await Sign.portrait({ img: this.shot, photo: this.photo, word: '念' }, this.xuan));
+  }
+  get name() { return (this.hall.xing + this.hall.ming).trim(); }
+  // the name hangs on the right of the portrait, the years on the left
+  async boards() {
+    const h = this.hall, turn = (this.turn = (this.turn || 0) + 1), n = this.name, years = [h.born && '生於' + h.born, h.died && '歿於' + h.died].filter(Boolean);
+    const right = n ? await Sign.board([n], this.board) : null, left = n && years.length ? await Sign.board(years, this.board, Math.max(right.h, 0.46)) : null; if (turn !== this.turn) return;
+    if (this.plates) { this.inside.remove(this.plates); this.plates.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) { m.uniforms?.map?.value?.dispose?.(); m.dispose(); } } }); this.plates = null; } if (!right) return;
+    this.plates = new THREE.Group(); this.plates.add(this.hang(right, 1)); if (left) this.plates.add(this.hang(left, -1)); this.inside.add(this.plates);
+  }
+  hang(b, s) {
+    this.shade ||= Sign.softShadow(); const g = new THREE.Group(), rim = FX.lit([0.055, 0.024, 0.012], { amb: 1.5 }), y = 2.445 - b.h / 2, x = s * 0.4195, tilt = (o) => { o.rotation.x = 0.02; return o; };
+    const body = tilt(new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, 0.014), rim)), front = tilt(new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), FX.lit([1, 1, 1], { map: b.map, gloss: 0.0016, amb: 1.6 }))); body.position.copy(P(x, 5.556, y)); front.position.copy(P(x, 5.5487, y));
+    const dark = new THREE.Mesh(new THREE.PlaneGeometry(b.w * 1.30, b.h * 1.10), new THREE.MeshBasicMaterial({ color: 0x000000, map: this.shade, transparent: true, depthWrite: false, toneMapped: false, opacity: 0.62 })); dark.position.copy(P(x + s * 0.010, 5.578, y + 0.012)); dark.renderOrder = 1;
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 0.10, 5), rim); cord.position.copy(P(x, 5.566, y + b.h / 2 + 0.05)); g.add(dark, body, front, cord); return g;
   }
   words() {
-    const h = this.hall, who = (h.xing + h.ming).trim(); document.title = who ? `${who}．${h.gate}` : '賽博靈堂'; const d = today(), s = shichen(); $('#date').textContent = d ? `${d}　${s}` : s; $('#gate').setAttribute('aria-label', '推開木門，走進' + h.gate);
+    const h = this.hall, who = this.name; document.title = who ? `${who}．${h.gate}` : '賽博靈堂'; const d = today(), s = shichen(); $('#date').textContent = d ? `${d}　${s}` : s; const w = $('#who'), f = Sign.face(who); w.textContent = who; w.style.fontFamily = f.fam; w.style.webkitTextStroke = f.fat ? '.03em' : ''; $('#gate').setAttribute('aria-label', `推開木門，走進${who || h.gate}${who ? '的靈堂' : ''}`); this.tag();
   }
+  // a slip of paper under an empty frame, and at the foot of the screen when the portrait or tablet is seen up close
+  tag() {
+    const e = $('#slip'), none = !this.photo && !this.name, near = this.where === 'photo' || this.where === 'tablet'; this.slip = this.state !== 'hall' || this.busy || this.sheet || this.guest ? '' : near ? 'low' : none && this.where === 'hall' ? 'frame' : ''; e.textContent = none ? '放照片、寫名字' : !this.photo ? '放上照片' : !this.name ? '寫上名字' : '換照片、改名字';
+    e.className = this.slip; if (this.slip !== 'frame') e.style.transform = '';
+  }
+  pin() { if (this.slip !== 'frame') return; const v = (this.pinv ||= new THREE.Vector3()).copy(P(0, 5.40, 1.795)).project(this.cam); $('#slip').style.transform = `translate(-50%,-50%) translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v.y) / 2 * innerHeight).toFixed(1)}px)`; }
 
   // ---- coming in
   async enter() {
@@ -123,12 +146,13 @@ class App {
     await this.wait(0.75 * v); this.sound.door(3.0 * v); this.tween(3.2 * v, (k) => { w.leafL.rotation.z = 1.70 * k; w.leafR.rotation.z = -1.70 * k; }, (x) => soft(x) * 0.86 + out3(x) * 0.14);
     const lampsOut = this.lamps.filter((g) => g.userData.out); this.wait(0.9 * v).then(() => { this.sound.inside(); this.go('hall', 7.0, (x) => { const y = x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2; return y * 0.85 + soft(x) * 0.15; }).then(() => { w.out.visible = false; w.leafL.visible = w.leafR.visible = false; }); this.tween(3.4 * v, (k) => lampsOut.forEach((g) => (g.material.uniforms.uA.value = g.userData.k * (1 - k)))); });
     await this.wait(3.5 * v); for (const [i, d] of [[2, 0.55], [3, 0.55], [0, 0.5], [1, 0.5], [4, 0.45], [5, 0.0]]) { this.lightUp(i); await this.wait(d * v); }
-    await this.wait(1.4 * v); this.state = 'hall'; const kb = document.activeElement === $('#gate'); body.classList.add('in'); if (kb) $('#rites button').focus({ preventScroll: true }); this.sound.bowl(0.55); if (this.sound.on) this.wait(5).then(() => this.sound.music(true)); this.hail();
+    await this.wait(1.4 * v); this.state = 'hall'; const kb = document.activeElement === $('#gate'); body.classList.add('in'); if (kb) $('#rites button').focus({ preventScroll: true }); this.sound.bowl(0.55); if (this.sound.on) this.wait(5).then(() => this.sound.music(true)); this.hail(); this.tag();
   }
   lightUp(i) { this.sound.ignite(); this.tween(1.1, (k) => (this.on[i] = clamp(k * 1.25 - 0.32 * Math.sin(k * Math.PI) * (1 - k), 0, 1))); }
-  hail() { const s = this.sets.filter((x) => x.left > 0.02); if (s.length) { const m = Math.ceil((Math.max(...s.map((x) => x.left)) * BURN) / 6e4); this.say(`上一炷香，還剩${cn(m)}分鐘。`); } else if (!store.get('seen')) { store.put('seen', 1); this.say('左右拖曳，可以看看四周。', 5); this.wait(7).then(() => { if (!this.busy && !this.sheet) this.say('木魚、牌位和案上的東西，都可以點。', 5); }); } }
+  hail() { const s = this.sets.filter((x) => x.left > 0.02); if (s.length) { const m = Math.ceil((Math.max(...s.map((x) => x.left)) * BURN) / 6e4); this.say(`上一炷香，還剩${cn(m)}分鐘。`); } else if (!store.get('seen')) { store.put('seen', 1); this.say('左右拖曳，可以看看四周。', 5); this.wait(7).then(() => { if (!this.busy && !this.sheet && this.where === 'hall') this.say('木魚、牌位和案上的東西，都可以點。', 5); }); } }
+  hush() { clearTimeout(this.capT); $('#cap').classList.remove('show'); }
   say(t, s = 4.2) { const c = $('#cap'); clearTimeout(this.capT); c.classList.remove('show'); void c.offsetWidth; c.textContent = t; c.classList.add('show'); this.capT = setTimeout(() => c.classList.remove('show'), s * 1000); }
-  async rite(fn) { if (this.busy || this.state !== 'hall') return; this.busy = true; body.classList.add('rite'); try { await fn(); } finally { this.busy = false; body.classList.remove('rite'); } }
+  async rite(fn) { if (this.busy || this.state !== 'hall') return; this.busy = true; body.classList.add('rite'); this.tag(); try { await fn(); } finally { this.busy = false; body.classList.remove('rite'); this.tag(); } }
 
   // ---- 上香
   place(i) { const [x, y, z] = this.E.ash, o = [[0, 0], [-0.048, 0.010], [0.048, 0.010]][i % 3]; return P(x + o[0], y + o[1], z - 0.012); }
@@ -212,11 +236,12 @@ class App {
   }
 
   // ---- hands
-  act(n) { ({ incense: () => this.incense(), flower: () => this.flower(), tea: () => this.teaRite(), paper: () => this.paper(), letter: () => !this.busy && this.state === 'hall' && this.open('letter'), bowl: () => this.bowl(), fish: () => this.fish(), tablet: () => this.near('tablet'), photo: () => this.near('photo') })[n]?.(); }
-  near(n) { if (this.busy || this.state !== 'hall') return; this.go(this.where === n ? 'hall' : n, 1.6); }
+  act(n) { ({ incense: () => this.incense(), flower: () => this.flower(), tea: () => this.teaRite(), paper: () => this.paper(), letter: () => !this.busy && this.state === 'hall' && this.open('letter'), bowl: () => this.bowl(), fish: () => this.fish(), tablet: () => this.near('tablet'), photo: () => (this.photo || this.name || this.guest ? this.near('photo') : this.edit()) })[n]?.(); }
+  edit() { if (this.busy || this.state !== 'hall') return; this.sound.start(); this.arrange?.('face'); }
+  near(n) { if (this.busy || this.state !== 'hall') return; this.hush(); this.go(this.where === n ? 'hall' : n, 1.6); }
   bind() {
     const cv = $('#c'); $('#gate').addEventListener('click', () => this.enter()); for (const b of document.querySelectorAll('[data-act]')) b.addEventListener('click', () => { this.sound.start(); this.act(b.dataset.act); });
-    $('#done').addEventListener('click', () => this.stopFeeding?.()); const mute = $('#mute'), show = () => { mute.setAttribute('aria-pressed', String(!this.sound.on)); mute.setAttribute('aria-label', this.sound.on ? '關閉聲音' : '開啟聲音'); }; show(); mute.addEventListener('click', () => { this.sound.start(); this.sound.set(!this.sound.on); store.put('mute', !this.sound.on); this.sound.music(this.sound.on && this.state === 'hall'); show(); });
+    $('#slip').addEventListener('click', () => this.edit()); $('#done').addEventListener('click', () => this.stopFeeding?.()); const mute = $('#mute'), show = () => { mute.setAttribute('aria-pressed', String(!this.sound.on)); mute.setAttribute('aria-label', this.sound.on ? '關閉聲音' : '開啟聲音'); }; show(); mute.addEventListener('click', () => { this.sound.start(); this.sound.set(!this.sound.on); store.put('mute', !this.sound.on); this.sound.music(this.sound.on && this.state === 'hall'); show(); });
     const pts = new Map(); let sx, sy, moved, pinch = 0; cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); sx = e.clientX; sy = e.clientY; moved = 0; this.dragging = true; });
     cv.addEventListener('pointermove', (e) => { const o = pts.get(e.pointerId); if (!o || this.state !== 'hall') return; const L = this.look; if (pts.size === 2) { pts.set(e.pointerId, e); const [a, b] = [...pts.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (pinch) L.tz = clamp(L.tz + ((d - pinch) / innerHeight) * 1.1, -0.12, 0.42); pinch = d; moved = 99; return; } const dx = e.clientX - o.clientX, dy = e.clientY - o.clientY; moved = Math.max(moved, Math.hypot(e.clientX - sx, e.clientY - sy)); if (!this.busy) { const k = this.where === 'hall' ? 1 : 0.6; L.ty = clamp(L.ty - (dx / innerHeight) * 0.9, -0.42 * k, 0.42 * k); L.tp = clamp(L.tp - (dy / innerHeight) * 0.55, -0.16, 0.13); } pts.set(e.pointerId, e); });
     const up = (e) => { if (!pts.delete(e.pointerId)) return; pinch = 0; this.dragging = pts.size > 0; if (e.type === 'pointerup' && moved < 9) this.tap(e.clientX, e.clientY); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('wheel', (e) => { if (this.state === 'hall') { e.preventDefault(); this.look.tz = clamp(this.look.tz - e.deltaY * 0.0006, -0.12, 0.42); } }, { passive: false });
@@ -228,7 +253,9 @@ class App {
     if (this.sheet) return this.close(); if (this.feeding) return this.drop(); if (this.busy || this.state !== 'hall') return; const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.cam); const h = r.intersectObjects(this.hits, false)[0];
     if (this.where !== 'hall') return this.go('hall', 1.5); if (h) this.act(h.object.name);
   }
-  open(n) { if (this.sheet) this.close(true); this.sheet = n; body.classList.add('sheeted'); const s = $('#' + n); s.hidden = false; void s.offsetWidth; s.classList.add('up'); const wide = innerWidth >= 760; this.tshift = wide ? 0 : n === 'arrange' ? 0.325 : 0.20; this.tside = wide ? 234 / innerWidth : 0; if (n === 'arrange' && !wide) this.go('lay', 1.0); }
-  close(quiet) { const n = this.sheet; if (!n) return; this.sheet = null; const s = $('#' + n); s.classList.remove('up'); setTimeout(() => { if (this.sheet !== n) s.hidden = true; }, 420); if (!quiet) { body.classList.remove('sheeted'); this.tshift = this.tside = 0; document.activeElement?.blur?.(); if (this.where !== 'hall' && this.state === 'hall') this.go('hall', 1.2); } }
+  open(n) { if (this.sheet) this.close(true); this.sheet = n; body.classList.add('sheeted'); const s = $('#' + n); s.hidden = false; void s.offsetWidth; s.classList.add('up'); const wide = innerWidth >= 760; this.tshift = wide ? 0 : n === 'arrange' ? 0.325 : 0.20; this.tside = wide ? 234 / innerWidth : 0; this.tag(); }
+  // while the hall is being laid out, look at the part being worked on
+  aim(n) { if (this.sheet !== 'arrange') return; const to = n === 'face' ? 'face' : innerWidth >= 760 ? 'hall' : 'lay'; if (this.where !== to) this.go(to, 1.0); }
+  close(quiet) { const n = this.sheet; if (!n) return; this.sheet = null; const s = $('#' + n); s.classList.remove('up'); setTimeout(() => { if (this.sheet !== n) s.hidden = true; }, 420); if (!quiet) { body.classList.remove('sheeted'); this.tshift = this.tside = 0; document.activeElement?.blur?.(); if (this.where !== 'hall' && this.state === 'hall') this.go('hall', 1.2); this.tag(); this.onclose?.(n); } }
 }
 const app = new App(); window.linton = app; app.boot().catch((e) => { console.error(e); body.classList.add('flat'); $('#hint').textContent = '畫面沒有載入成功，請重新整理一次。'; });

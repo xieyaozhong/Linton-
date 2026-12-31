@@ -30,8 +30,10 @@ export const NOTICES = ['', '嚴制', '慈制', '喪中'];
 // 壁上掛的字：詩經．小雅．蓼莪
 export const LIAOE = ['父兮生我母兮鞠我', '拊我畜我長我育我', '顧我復我出入腹我', '欲報之德昊天罔極'];
 
+// 一個漢字算一字；毛孩的英文名字整個算一字。
+export const units = (s) => String(s).match(/[\x21-\x7e\u00c0-\u024f]+|[^\s]/gu) || [];
 // 牌位字數循「生老病死苦」，中行要落在「老」：除以五餘二。
-export const isLao = (s) => [...s].length % 5 === 2;
+export const isLao = (s) => units(s).length % 5 === 2;
 
 function fit(parts) {
   // parts: [text] is fixed, [text, 1] may be left out, [[a, b], 1] offers alternatives.
@@ -41,33 +43,48 @@ function fit(parts) {
     const alts = Array.isArray(t) ? t : [t];
     rows = rows.flatMap((r) => [...alts.map((x) => r + x), ...(opt ? [r] : [])]);
   }
-  const n = (s) => [...s].length;
-  const best = rows.filter(isLao).sort((x, y) => n(y) - n(x))[0];
-  return best || rows.sort((x, y) => n(y) - n(x))[0];
+  const n = (s) => units(s).length;
+  rows.sort((x, y) => n(y) - n(x));
+  return rows.find(isLao) || rows.find((r) => n(r) % 5 === 1) || rows[0];                     // 湊不到「老」就退而求「生」
+}
+
+// ---- 姓名：只填一格，在這裡拆成姓與名
+const TWO = ['歐陽', '司馬', '上官', '諸葛', '司徒', '東方', '皇甫', '尉遲', '公孫', '慕容', '令狐', '長孫', '宇文', '鍾離', '端木', '夏侯', '范姜', '張簡', '張廖'];
+export function splitName(name, rel) {
+  const s = String(name).trim(), c = [...s]; if (!s || rel === 'mao' || /[\x21-\x7e\u00b7\u2022\u2027\u30fb\uff0e]/.test(s)) return ['', s];   // 族名、外文名不拆
+  const two = c.slice(0, 2).join(''); if (c.length > 2 && TWO.includes(two)) return [two, c.slice(2).join('')];
+  if (SURNAMES.includes(c[0]) || rel === 'zuxian' || (c.length === 3 && !'阿小老大'.includes(c[0]))) return [c[0], c.slice(1).join('')];
+  return ['', s];
 }
 
 export function tabletFor(rel, xing, ming) {
-  const X = xing.trim(), M = ming.trim();
+  const X = xing.trim(), M = ming.trim(), tail = [['之', 1], ['靈位']];
   if (rel === 'zuxian') return X ? fit([['堂上', 1], [X], ['姓', 1], ['歷代祖考妣'], ['之', 1], ['神位']]) : '歷代先人之靈位';
   if (!X && !M) return '歷代先人之靈位';
-  const tail = [['之', 1], ['靈位']];
+  const he = (pre) => (X ? fit([[pre], [X], ['公'], ['諱', 1], [M], [['府君', '老大人'], 1], ...tail]) : fit([[pre], [M], ['府君', 1], ...tail]));
+  const she = (pre) => {
+    const m = [...M]; if (!X) return fit([[pre], [M], ['孺人', 1], ...tail]);
+    if (m.length === 3 && SURNAMES.includes(m[0])) return fit([[pre], [X], ['媽'], [m[0]], ['氏'], ['諱', 1], [m.slice(1).join('')], [['孺人', '老孺人'], 1], ...tail]);   // 冠夫姓的四字名
+    return fit([[pre], [X], ['媽'], ['諱', 1], [M], [['孺人', '老孺人'], 1], ...tail]);
+  };
   switch (rel) {
-    case 'fu': return fit([['顯考'], [X], ['公'], ['諱', 1], [M], [['府君', '老大人'], 1], ...tail]);
-    case 'mu': return fit([['顯妣'], [X], ['媽'], ['諱', 1], [M], [['孺人', '老孺人'], 1], ...tail]);
-    case 'zufu': return fit([['顯祖考'], [X], ['公'], ['諱', 1], [M], [['府君', '老大人'], 1], ...tail]);
-    case 'zumu': return fit([['顯祖妣'], [X], ['媽'], ['諱', 1], [M], [['孺人', '老孺人'], 1], ...tail]);
-    case 'waigong': return fit([['外祖考'], [X], ['公'], ['諱', 1], [M], [['府君', '老大人'], 1], ...tail]);
-    case 'waipo': return fit([['外祖妣'], [X], ['媽'], ['諱', 1], [M], [['孺人', '老孺人'], 1], ...tail]);
-    case 'mao': return fit([['毛孩', 1], ...([...(M || X)].length === 1 ? [['小', 1]] : []), [M || X], ...tail]);
-    default: return fit([['故友', 1], [X + M], ['君', 1], ...tail]);
+    case 'fu': return he('顯考');
+    case 'mu': return she('顯妣');
+    case 'zufu': return he('顯祖考');
+    case 'zumu': return she('顯祖妣');
+    case 'waigong': return he('外祖考');
+    case 'waipo': return she('外祖妣');
+    case 'mao': return fit([['毛孩', 1], ...(units(M || X).length === 1 && [...(M || X)].length === 1 ? [['小', 1]] : []), [M || X], ...tail]);
+    case 'you': return fit([['故友', 1], [X + M], ['君', 1], ...tail]);
+    default: return fit([[X + M], ['君', 1], ...tail]);
   }
 }
 
 export function gateFor(rel, xing, ming) {
   const X = xing.trim(), M = ming.trim();
   if (rel === 'zuxian' && X) return X + '氏宗祠';
-  if (rel === 'mao' && M && [...M].length <= 3) return M + '靈堂';
   if (X) return X + '府靈堂';
+  if (M && [...M].length <= 3) return (rel === 'mao' && [...M].length === 1 ? '小' : '') + M + '靈堂';
   return '賽博靈堂';
 }
 
@@ -97,4 +114,4 @@ export function cn(n) {
   return (t > 1 ? DIG[t] : '') + '十' + (o ? DIG[o] : '');
 }
 
-export const SURNAMES = '陳林黃張李王吳劉蔡楊許鄭謝洪郭邱曾廖賴徐周葉蘇莊呂江何蕭羅高潘簡朱鍾彭游詹胡施沈余盧梁趙顏柯翁魏孫戴方宋范鄧杜傅侯薛曹溫丁馬蔣唐藍石卓連姚馮康古董田湯姜汪白鄒尤巫黎涂龔嚴韓袁童金錢阮陸倪夏柳邵程任孔史段賀秦毛郝顧龐尹常武于喬萬雷武戚包甘';
+export const SURNAMES = '陳林黃張李王吳劉蔡楊許鄭謝洪郭邱曾廖賴徐周葉蘇莊呂江何蕭羅高潘簡朱鍾彭游詹胡施沈余盧梁趙顏柯翁魏孫戴方宋范鄧杜傅侯薛曹溫丁馬蔣唐藍石卓連姚馮康古董田湯姜汪白鄒尤巫黎涂龔嚴韓袁童金錢阮陸倪夏柳邵程任孔史段賀秦毛郝顧龐尹常武于喬萬雷戚包甘紀丘凌池曲桂閻歐鐘辛管祝左盛殷畢葛裴霍鄔褚衛樊聶焦岳齊單舒房駱麥藺冉談粘塗戎俞車';

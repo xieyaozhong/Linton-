@@ -88,6 +88,10 @@ void main(){
   vec4 s = texture2D(sign, vUv);
   #ifdef PHOTO
   alb = s.rgb;
+  #ifdef PRINT
+  float hue = max(s.r, max(s.g, s.b)) - min(s.r, min(s.g, s.b));
+  L = mix(L, dot(L, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.18, 1.10, 0.98), 0.86 * (1.0 - smoothstep(0.015, 0.07, hue)));
+  #endif
   #else
   float m = s.r;
   alb = mix(alb, uInk, m * (uGild > 0.5 ? 1.0 : 0.93));

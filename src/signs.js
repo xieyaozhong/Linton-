@@ -1,5 +1,7 @@
 // Everything written in the hall is brushed onto canvases here, so any name can be set.
 import * as THREE from 'three';
+import { WIN, print } from './photo.js';
+import { units } from './content.js';
 const BRUSH = "'Yuji Core','Yuji More'", PEN = "'WenKai'";
 export const FONT = `${BRUSH},${PEN},'Kaiti TC','BiauKai',serif`;
 
@@ -12,7 +14,7 @@ const inBrush = (ch) => {
   return false;
 };
 // one sign, one hand: if any character is missing from the brush face the whole sign uses the pen face, thickened
-function face(text) { return [...text].every(inBrush) ? { fam: BRUSH + ',serif', fat: 0 } : { fam: PEN + ',' + "'Kaiti TC','BiauKai',serif", fat: 0.035 }; }
+export function face(text) { return [...text].every(inBrush) ? { fam: BRUSH + ',serif', fat: 0 } : { fam: PEN + ',' + "'Kaiti TC','BiauKai',serif", fat: 0.035 }; }
 export async function ready(text) {
   if (!document.fonts || !text) return;
   const f = face(text), t = [...new Set(text)].join('');
@@ -56,7 +58,7 @@ export async function couplet(text, w = 208, h = 1152) {
 export async function tablet({ text, born, died }, w = 288, h = 752) {
   await ready(text + (born || '') + (died || '')); const [c, g] = start(w, h), f = face(text), ch = [...text], side = born || died;
   const n = Math.max(ch.length, 7), top = h * 0.035, pitch = (h - top * 2) / n, size = Math.min(w * (side ? 0.40 : 0.50), pitch * 1.0);
-  ch.forEach((q, i) => glyph(g, q, w / 2, top + pitch * (i + (n - ch.length) / 2 + 0.5), size, f));
+  if (/[\x21-\x7e]/.test(text)) column(g, text, w / 2, top, h - top * 2, w * (side ? 0.40 : 0.46), f); else ch.forEach((q, i) => glyph(g, q, w / 2, top + pitch * (i + (n - ch.length) / 2 + 0.5), size, f));
   const col = (s, x) => { if (!s) return; const a = [...s], k = face(s), p = Math.min(w * 0.125, (h * 0.86) / a.length), y0 = h * 0.07; a.forEach((q, i) => glyph(g, q, x, y0 + p * (i + 0.5), p * 0.92, k)); };
   col(born && '生於' + born, w * 0.865); col(died && '歿於' + died, w * 0.135); return maskTex(c, true);
 }
@@ -72,19 +74,34 @@ export async function lantern(text, w = 1024, h = 512) {
   g.fillStyle = g.strokeStyle = '#1a120d'; const ch = [...text].slice(0, 2), f = face(text);
   ch.forEach((q, i) => glyph(g, q, w * 0.25, h * (0.5 + (i - (ch.length - 1) / 2) * 0.42), ch.length > 1 ? h * 0.40 : h * 0.58, f)); return tex(c, true);
 }
-export async function portrait({ img, mono, word }, paper, w = 488, h = 648) {
-  const [c, g] = canvas(w, h);
+export async function portrait({ img, photo, word }, paper, w = 488, h = 648) {
+  const [c, g] = canvas(w, h), mx = (w - WIN.w) / 2, my = (h - WIN.h) / 2;
   if (paper) g.drawImage(paper, 0, 0, w, h); else { g.fillStyle = '#e9dfc8'; g.fillRect(0, 0, w, h); }
-  if (img) {
-    const m = w * 0.055, W = w - m * 2, H = h - m * 2, r = Math.max(W / img.width, H / img.height), sw = W / r, sh = H / r;
-    g.save(); if (mono && 'filter' in g) g.filter = 'grayscale(1) contrast(1.04)'; g.drawImage(img, (img.width - sw) / 2, Math.max(0, (img.height - sh) * 0.32), sw, sh, m, m, W, H); g.restore();
-    if (mono) { const d = g.getImageData(m, m, W, H), a = d.data; for (let i = 0; i < a.length; i += 4) { const l = a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11; a[i] = l * 1.0; a[i + 1] = l * 0.965; a[i + 2] = l * 0.90; } g.putImageData(d, m, m); }
-    g.strokeStyle = 'rgba(40,28,18,.55)'; g.lineWidth = 1.5; g.strokeRect(m, m, W, H);
-  } else {
-    await ready(word); g.fillStyle = g.strokeStyle = '#1d1612'; glyph(g, word, w / 2, h / 2, w * 0.74, face(word));
-  }
+  if (img) { print(g, img, photo, mx, my, WIN.w, WIN.h); g.strokeStyle = 'rgba(40,28,18,.55)'; g.lineWidth = 1.5; g.strokeRect(mx, my, WIN.w, WIN.h); }
+  else { await ready(word); g.fillStyle = g.strokeStyle = '#1d1612'; glyph(g, word, w / 2, h / 2, w * 0.74, face(word)); }
   return tex(c, true);
 }
+// one column of writing; a western name lies on its side the way it does on a spine
+function column(g, text, x, top, height, size, f, fill = 1) {
+  const list = units(text), step = 1.10, len = (t) => (/[\x21-\x7e\u00c0-\u024f]/.test(t[0]) ? ((g.font = `100px ${f.fam}`), g.measureText(t).width / 100 * 0.80 + 0.30) : step);
+  const L = list.map(len), sum = L.reduce((a, b) => a + b, 0) || 1, s = Math.min(size, (height * fill) / sum); let y = top + (height - sum * s) / 2;
+  list.forEach((t, i) => { if (L[i] === step && !/[\x21-\x7e]/.test(t)) glyph(g, t, x, y + (L[i] * s) / 2, s, f); else { g.save(); g.translate(x, y + (L[i] * s) / 2); g.rotate(Math.PI / 2); g.font = `${s * 0.80}px ${f.fam}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 0); g.restore(); } y += L[i] * s; });
+  return s;
+}
+// lacquered boards that hang beside the portrait: the name on the right, the years on the left
+const PXM = 1240;
+export async function board(cols, wood, metres) {
+  await ready(cols.join('')); const wide = 0.135, w = Math.round(wide * PXM), one = cols.length === 1, f = cols.map(face), n = Math.max(...cols.map((t) => units(t).length));
+  const m = metres ?? Math.min(0.62, Math.max(0.30, 0.055 + n * 0.117)), h = Math.round(m * PXM), [c, g] = canvas(w, h), [k, q] = canvas(w, h);
+  if (wood) { g.drawImage(wood, 0, 0, w, h * (wood.height ? w / h * 1.6 : 1)); for (let y = 0; y < h; y += w) g.drawImage(wood, 0, y, w, w); } else { g.fillStyle = '#4a2a18'; g.fillRect(0, 0, w, h); }
+  g.fillStyle = 'rgba(16,8,5,.80)'; g.fillRect(9, 9, w - 18, h - 18); g.strokeStyle = '#a9803f'; g.lineWidth = 2; g.strokeRect(12, 12, w - 24, h - 24); g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 2; g.strokeRect(8, 8, w - 16, h - 16);
+  q.fillStyle = q.strokeStyle = '#fff'; q.textAlign = 'left'; q.textBaseline = 'alphabetic';
+  if (one) column(q, cols[0], w / 2, 22, h - 44, w * 0.72, f[0]); else cols.forEach((t, i) => column(q, t, w * (i ? 0.29 : 0.71), 24, h - 48, w * 0.30, f[i], 1));
+  const dye = (col) => { const [t, z] = canvas(w, h); z.drawImage(k, 0, 0); z.globalCompositeOperation = 'source-in'; z.fillStyle = col; z.fillRect(0, 0, w, h); return t; };
+  g.drawImage(dye('rgba(0,0,0,.75)'), 1.4, 2.2); g.drawImage(dye('#fff0c4'), -0.8, -1.2); const G = g.createLinearGradient(0, 0, 0, h); G.addColorStop(0, '#edc983'); G.addColorStop(0.5, '#d9ab5c'); G.addColorStop(1, '#e8c27a'); g.drawImage(dye(G), 0, 0);
+  return { map: tex(c, true), w: wide, h: m };
+}
+export function softShadow() { const [c, g] = canvas(64, 128), n = 9; for (let i = 0; i < n; i++) { g.fillStyle = `rgba(0,0,0,${0.13})`; const e = 2 + i * 2; g.fillRect(e, e, 64 - e * 2, 128 - e * 2); } return tex(c, true); }
 const LOW = '。，、！？；：」』）';
 // the letter: brushed in columns from the right, returns where every character landed
 export async function letter(text, w = 768, h = 1088) {

@@ -56,7 +56,7 @@ export class World {
     if (L[1] !== undefined && !(OUTSIDE.has(o) && !m.startsWith('txt') && m !== 'bronze' && m !== 'gold')) def.GLOSS = 1;
     if (m.startsWith('txt_')) {
       def.SIGN = 1; u.sign = { value: BLACK }; u.uTexel = { value: new THREE.Vector2(1 / 512, 1 / 512) }; const g = m.includes('plaque') || m.includes('tablet'); u.uGild = { value: g ? 1 : 0 }; u.uInk = { value: g ? GILT : INK };
-      if (m === 'txt_portrait') def.PHOTO = 1; this.signs[m.slice(4)] = u;
+      if (m === 'txt_portrait') def.PHOTO = def.PRINT = 1; this.signs[m.slice(4)] = u;
     }
     if (m === 'scroll') { def.SCROLL = 1; u.sign = { value: BLACK }; u.uTexel = { value: new THREE.Vector2() }; this.signs.scrolls = u; }
     if (m === 'winpaper') def.PAPERGLOW = 1;

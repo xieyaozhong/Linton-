@@ -13,7 +13,7 @@ def sub(font,chars,out,feat=True):
     o=subset.Options(); o.flavor='woff2'; o.layout_features=['*'] if feat else []; o.name_IDs=[0,1,2,3,4,5,6,13,14]; o.notdef_outline=True; o.hinting=False; o.desubroutinize=True
     f=subset.load_font(font,o); s=subset.Subsetter(o); s.populate(unicodes=chars); s.subset(f); subset.save_font(f,out,o); return os.path.getsize(out)
 ui=(han(src)|ascii_|extra|{0x3000,0x2014,0x2026,0x201c,0x201d})&cw; print('ui',len(ui),sub(WK,ui,OUT+'/ui.woff2')//1024,'KB', 'missing',''.join(chr(c) for c in sorted(han(src)-cw)))
-core=(han(open(R+'/src/content.js',encoding='utf8').read())|extra|han('上香獻花奉茶化紙寫信鳴磬輕觸木門正在點燈佈置靈堂一封為誰而設牌位遺照堂上的匾輓聯門口請親友來念奠賽博君氏宗祠')|{0x3000}|set(range(0x30,0x3a)))&cy; print('core',len(core),sub(YJ,core,OUT+'/yuji-core.woff2')//1024,'KB','missing',''.join(chr(c) for c in sorted(han(open(R+'/src/content.js',encoding='utf8').read())-cy)))
+core=(han(open(R+'/src/content.js',encoding='utf8').read())|extra|han('上香獻花奉茶化紙寫信鳴磬輕觸木門正在點燈靈堂念奠賽博君氏宗祠')|han(''.join(re.findall(r'<(?:h2|legend)[^>]*>(.*?)</',open(R+'/index.html',encoding='utf8').read())))|{0x3000}|set(range(0x30,0x3a)))&cy; print('core',len(core),sub(YJ,core,OUT+'/yuji-core.woff2')//1024,'KB','missing',''.join(chr(c) for c in sorted(han(open(R+'/src/content.js',encoding='utf8').read())-cy)))
 big=set()
 for hi in range(0xA4,0xFA):
     for lo in list(range(0x40,0x7F))+list(range(0xA1,0xFF)):

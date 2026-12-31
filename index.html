@@ -15,15 +15,16 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon-192.png"><link rel="apple-touch-icon" href="assets/icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="image" href="assets/door-p.webp" media="(orientation: portrait)"><link rel="preload" as="image" href="assets/door-l.webp" media="(orientation: landscape)"><link rel="preload" as="font" type="font/woff2" href="assets/fonts/ui.woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <div id="poster" aria-hidden="true"></div>
 <canvas id="c" role="img" aria-label="燭光裡的靈堂"></canvas>
 <div id="shade" aria-hidden="true"></div>
-<button id="gate" type="button" aria-label="推開木門，走進靈堂"><span id="hint">輕觸木門</span></button>
+<button id="gate" type="button" aria-label="推開木門，走進靈堂"><span id="who"></span><span id="hint">輕觸木門</span></button>
 <p id="date"></p>
 <p id="cap" role="status" aria-live="polite"></p>
+<button id="slip" type="button">放照片、寫名字</button>
 <nav id="rites" aria-label="祭拜">
   <button type="button" data-act="incense">上香</button>
   <button type="button" data-act="flower">獻花</button>
@@ -46,23 +47,27 @@
 </section>
 
 <section id="arrange" class="sheet" aria-labelledby="at" hidden>
-  <header><h2 id="at">佈置靈堂</h2><button type="button" data-close>完成</button></header>
+  <header><h2 id="at">設靈堂</h2><button type="button" data-close>完成</button></header>
   <div class="scroll">
     <p id="guest" class="guest" hidden>這是別人分享的靈堂，在這裡改動不會影響原來那座。<button id="mine" type="button">存成我的</button></p>
-    <fieldset><legend>為誰而設</legend><div id="rel" class="chips"></div><p class="fine">只為離開的人而設，請不要拿來跟在世的人開玩笑。</p>
-      <div class="pair"><label>姓<input name="xing" maxlength="4" autocomplete="off"></label><label>名<input name="ming" maxlength="8" autocomplete="off"></label></div></fieldset>
+    <fieldset id="portrait"><legend>照片與名字</legend>
+      <div class="card"><canvas id="shot" width="286" height="392" tabindex="0" role="img" aria-label="照片預覽，可以拖曳調整位置"></canvas>
+        <div><label>名字<input name="who" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label>
+          <button id="pic" type="button" class="main">選一張照片</button><button id="nopic" type="button" class="plain" hidden>拿掉照片</button></div></div>
+      <label id="zoom" hidden><span class="vh">放大照片</span><i aria-hidden="true">小</i><input name="zoom" type="range" min="1" max="5" step="0.01" value="1"><i aria-hidden="true">大</i></label>
+      <input id="file" type="file" accept="image/*" hidden><p id="picnote" class="fine" role="status"></p></fieldset>
+    <fieldset><legend>為誰而設</legend><div id="rel" class="chips"></div><p class="fine">只為離開的人而設，請不要拿來跟在世的人開玩笑。</p></fieldset>
     <fieldset><legend>牌位</legend><label class="solo"><span class="vh">牌位文字</span><input name="tablet" maxlength="22" autocomplete="off"></label><p id="count" class="fine"></p>
       <div class="pair stack"><label>生於<input name="born" maxlength="20" autocomplete="off" placeholder="民國四十年三月初五"></label><label>歿於<input name="died" maxlength="20" autocomplete="off" placeholder="可以不填"></label></div></fieldset>
-    <fieldset><legend>遺照</legend><div class="row"><button id="pic" type="button" class="soft">選一張照片</button><button id="nopic" type="button" class="soft" hidden>拿掉照片</button><label class="tick" hidden><input name="mono" type="checkbox" checked>黑白</label></div><input id="file" type="file" accept="image/*" hidden><p class="fine">照片只留在這支裝置裡，不會上傳。</p></fieldset>
-    <fieldset><legend>堂上的匾</legend><div id="plaques" class="chips"></div><label class="solo"><span class="vh">自己寫匾額</span><input name="plaque" maxlength="6" autocomplete="off"></label></fieldset>
+    <fieldset><legend>堂上題字</legend><div id="plaques" class="chips"></div><label class="solo"><span class="vh">自己寫匾額</span><input name="plaque" maxlength="6" autocomplete="off"></label></fieldset>
     <fieldset><legend>輓聯</legend><div id="couplets" class="chips wide"></div><div class="pair"><label>上聯<input name="up" maxlength="14" autocomplete="off"></label><label>下聯<input name="down" maxlength="14" autocomplete="off"></label></div></fieldset>
     <fieldset><legend>門口</legend><label class="solo">門上的匾<input name="gate" maxlength="6" autocomplete="off"></label><p class="lab">貼在門上的示喪</p><div id="notices" class="chips"></div></fieldset>
-    <fieldset><legend>請親友來</legend><p class="fine">連結裡就裝著這座靈堂的佈置，點開就能推門進來。每個人上的香、獻的花，留在各自的裝置裡。</p><label class="tick" hidden><input name="withpic" type="checkbox">附上小張遺照，連結會變得很長</label><input id="url" readonly hidden aria-label="分享連結"><div class="row"><button id="copy" type="button" class="main">複製連結</button><button id="share" type="button" class="soft">傳給親友</button></div><p id="told" class="fine" role="status"></p></fieldset>
+    <fieldset><legend>請親友來</legend><p class="fine">連結裡就裝著這座靈堂的佈置，點開就能推門進來。每個人上的香、獻的花，留在各自的裝置裡。</p><label class="tick" hidden><input name="withpic" type="checkbox">連結附上照片，會變得很長</label><input id="url" readonly hidden aria-label="分享連結"><div class="row"><button id="copy" type="button" class="main">複製連結</button><button id="share" type="button" class="soft">傳給親友</button></div><p id="told" class="fine" role="status"></p></fieldset>
     <button id="reset" type="button" class="plain">恢復原樣</button>
   </div>
 </section>
 <noscript><p class="noscript">這座靈堂需要開啟 JavaScript 才進得去。</p></noscript>
-<link rel="stylesheet" href="assets/fonts/fonts.css">
-<script type="module" src="app.js"></script>
+<link rel="stylesheet" href="assets/fonts/fonts.css?v=2">
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>
