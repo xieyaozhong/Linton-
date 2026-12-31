@@ -121,11 +121,11 @@ export function lit(col, { emissive = 0, map = null, side = THREE.FrontSide, glo
 // ---- incense
 const STICK = 0.30, GRIP = 0.085;
 export class Joss {
-  constructor(offsets) {
+  constructor(offsets, streams = offsets.length) {
     this.g = new THREE.Group(); this.sticks = []; this.rod = new THREE.CylinderGeometry(0.00155, 0.00155, 1, 7); this.rod.translate(0, 0.5, 0); this.core = new THREE.CylinderGeometry(0.0009, 0.0009, 1, 6); this.core.translate(0, 0.5, 0);
     this.mRod = lit([0.34, 0.21, 0.10], { amb: 2 }); this.mCore = lit([0.42, 0.05, 0.04], { amb: 2 }); this.offs = offsets;
     for (const [x, z, tx, tz] of offsets) { const s = new THREE.Group(), a = new THREE.Mesh(this.core, this.mCore), b = new THREE.Mesh(this.rod, this.mRod), t = this.tip(); a.scale.y = GRIP + 0.004; b.position.y = GRIP; s.add(a, b, t); s.position.set(x, 0, z); s.rotation.set(tz, 0, tx); s.userData = { b, t, a }; this.g.add(s); this.sticks.push(s); }
-    this.smoke = smoke(0.72, 1.45, offsets.length, 1); this.g.add(this.smoke); this.set(1, 0);
+    this.smoke = smoke(0.72, 1.45, streams, streams > 1 ? 1 : 1.5); this.g.add(this.smoke); this.set(1, 0);
   }
   tip() { return lampGlowTip(); }
   // left: how much of the stick remains (1 = new), glow: ember brightness

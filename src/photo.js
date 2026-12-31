@@ -42,9 +42,9 @@ export function print(g, img, p, x, y, W, H) {
   g.putImageData(d, x, y);
 }
 
-// a small print that can travel inside a link
-export async function pocket(photo) {
-  const img = await load(photo.src), [c, g] = canvas(146, 200), s = place(img, photo); g.imageSmoothingQuality = 'high'; g.drawImage(img, s.x, s.y, s.w, s.h, 0, 0, 146, 200);
-  const d = g.getImageData(0, 0, 146, 200), a = d.data; for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = a[i] * 0.34 + a[i + 1] * 0.56 + a[i + 2] * 0.10; g.putImageData(d, 0, 0);
-  const w = c.toDataURL('image/webp', 0.5); return w.startsWith('data:image/webp') ? w : c.toDataURL('image/jpeg', 0.5);
+// a small print to send to relatives
+export async function pocket(photo, W = 324, H = 443) {
+  const img = await load(photo.src), [c, g] = canvas(W, H), s = place(img, photo); g.imageSmoothingQuality = 'high'; g.drawImage(img, s.x, s.y, s.w, s.h, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H), a = d.data; for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = a[i] * 0.34 + a[i + 1] * 0.56 + a[i + 2] * 0.10; g.putImageData(d, 0, 0);
+  for (const q of [0.72, 0.55, 0.38]) { let u = c.toDataURL('image/webp', q); if (!u.startsWith('data:image/webp')) u = c.toDataURL('image/jpeg', q); if (u.length < 42e3) return u; } return c.toDataURL('image/jpeg', 0.25);
 }

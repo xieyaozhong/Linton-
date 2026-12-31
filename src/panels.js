@@ -1,7 +1,7 @@
 // Two sheets of paper: a letter to burn, and the page where the hall is laid out.
 import { DEFAULT, RELATIONS, PLAQUES, COUPLETS, NOTICES, tabletFor, gateFor, splitName, units, isLao, cn } from './content.js';
-import { store, encode, clean } from './store.js';
-import { WIN, load, develop, place, pocket } from './photo.js';
+import { store, clean } from './store.js';
+import { load, develop, place } from './photo.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(a)) n === 'text' ? (e.textContent = v) : n.startsWith('on') ? e.addEventListener(n.slice(2), v) : v != null && e.setAttribute(n, v); e.append(...k); return e; };
 
@@ -19,14 +19,14 @@ export function setupPanels(app) {
   const paint = (...parts) => { keep(); for (const p of parts) soon(p, () => app.dress(p).then(() => app.words())); };
   const chips = (box, list, label, pick) => { box.replaceChildren(...list.map((v, i) => el('button', { type: 'button', class: 'chip', 'data-v': String(v?.id ?? i), text: label(v), onclick: () => pick(v, i) }))); };
   const mark = (box, v) => { for (const b of $$('.chip', box)) b.setAttribute('aria-pressed', String(b.dataset.v === String(v))); };
-  const rel = $('#rel'), pq = $('#plaques'), cp = $('#couplets'), nt = $('#notices'), who = f('who'), note = (t) => { $('#told').textContent = t; }, tell = (t) => { $('#picnote').textContent = t; };
-  const NOTE = '選好的照片會自動轉成黑白照，只留在這支裝置裡，不會上傳。', MOVE = '已轉成黑白照。拖曳照片對準臉，滑桿可以放大。';
+  const rel = $('#rel'), pq = $('#plaques'), cp = $('#couplets'), nt = $('#notices'), who = f('who'), tell = (t) => { $('#picnote').textContent = t; };
+  const NOTE = '選好的照片會自動轉成黑白照，存在這支裝置裡。請親友來時，再選要不要讓他們看到。', MOVE = '已轉成黑白照。拖曳照片對準臉，滑桿可以放大。';
 
   const count = () => { const n = units(app.hall.tablet).length; $('#count').textContent = `依習俗，牌位字數要落在「老」字（七、十二、十七）。現在${cn(n)}字${isLao(app.hall.tablet) ? '，剛好。' : '。'}`; };
   const show = () => {
     const h = app.hall, pic = !!app.photo; for (const k of ['tablet', 'born', 'died', 'gate', 'plaque', 'up', 'down']) if (document.activeElement !== f(k)) f(k).value = h[k]; if (document.activeElement !== who) who.value = h.xing + h.ming;
     mark(rel, h.rel); mark(pq, PLAQUES.indexOf(h.plaque)); mark(cp, COUPLETS.findIndex((c) => c[0] === h.up && c[1] === h.down)); mark(nt, NOTICES.indexOf(h.notice)); count();
-    $('#guest').hidden = !app.guest; $('#nopic').hidden = !pic; $('#pic').textContent = pic ? '換一張照片' : '選一張照片'; $('#zoom').hidden = !pic; f('zoom').value = String(app.photo?.z || 1); f('withpic').closest('label').hidden = !pic; $('#shot').classList.toggle('has', pic);
+    $('#guest').hidden = !app.guest; $('#nopic').hidden = !pic; $('#pic').textContent = pic ? '換一張照片' : '選一張照片'; $('#zoom').hidden = !pic; f('zoom').value = String(app.photo?.z || 1); $('#shot').classList.toggle('has', pic);
   };
 
   // the name: one field, split into surname and given name; signs that were still automatic follow along
@@ -68,17 +68,13 @@ export function setupPanels(app) {
   shot.addEventListener('wheel', (e) => { if (!app.photo) return; e.preventDefault(); move(0, 0, (app.photo.z || 1) * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
   shot.addEventListener('keydown', (e) => { const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!app.photo) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } return; } if (k && img) { e.preventDefault(); const u = css() * 8; move(k[0] * u, k[1] * u); } });
 
-  // ---- sending the hall to others
-  const link = async () => location.origin + location.pathname + '#t=' + (await encode(app.hall, app.photo && f('withpic').checked ? await pocket(app.photo) : null));
-  $('#copy').addEventListener('click', async () => { const u = await link(); try { await navigator.clipboard.writeText(u); note(`連結已複製，${u.length > 2000 ? `因為附了照片，有${u.length}個字，` : ''}貼給親友就能進來。`); } catch { const i = $('#url'); i.hidden = false; i.value = u; i.focus(); i.select(); note('請長按上面這串連結來複製。'); } });
-  const sh = $('#share'); if (!navigator.share) sh.hidden = true; sh.addEventListener('click', async () => { const u = await link(); try { await navigator.share({ title: document.title, url: u }); } catch { /* closed without sharing */ } });
-  $('#reset').addEventListener('click', () => { app.hall = { ...DEFAULT }; app.photo = null; keep(); if (!app.guest) store.put('photo', null); show(); note(''); tell(NOTE); preview(); paint('plaque', 'couplet', 'tablet', 'lantern', 'notice', 'photo', 'name'); });
-  $('#mine').addEventListener('click', () => { for (const k of ['incense', 'flowers', 'tea']) store.put(k, app.got(k)); app.guest = false; app.at = ''; store.put('hall', app.hall); store.put('photo', app.photo); history.replaceState(null, '', location.pathname + location.search); show(); note('已存成你的靈堂，之後打開網站就是這一座。'); $('#told').scrollIntoView?.({ block: 'nearest' }); });
+  $('#reset').addEventListener('click', () => { app.hall = { ...DEFAULT }; app.photo = null; if (!app.guest) { app.part(); store.put('shared', false); } keep(); if (!app.guest) store.put('photo', null); show(); tell(NOTE); preview(); paint('plaque', 'couplet', 'tablet', 'lantern', 'notice', 'photo', 'name'); });
+  $('#mine').addEventListener('click', () => { for (const k of ['incense', 'flowers', 'tea']) store.put(k, app.got(k)); app.guest = false; app.at = ''; store.put('hall', app.hall); store.put('photo', app.photo); history.replaceState(null, '', location.pathname + location.search); store.put('shared', !!app.hall.room); show(); tell('已存成你的靈堂，之後打開網站就是這一座。'); });
 
   // ---- opening: from the frame it looks at the portrait, from 佈置 at the whole altar
   let fresh = false, before = '';
-  app.arrange = (at) => { if (app.busy || app.state !== 'hall') return; note(''); tell(app.photo ? MOVE : NOTE); show(); preview(); before = app.name; fresh = false; $('.scroll', A).scrollTop = 0; app.open('arrange'); app.aim(at); };
+  app.arrange = (at) => { if (app.busy || app.state !== 'hall') return; tell(app.photo ? MOVE : NOTE); show(); preview(); before = app.name; fresh = false; $('.scroll', A).scrollTop = 0; app.open('arrange'); app.aim(at); };
   $('#open-arrange').addEventListener('click', () => { app.sound.start(); app.arrange('face'); });
   for (const t of ['focusin', 'pointerdown']) A.addEventListener(t, (e) => { const s = e.target.closest?.('fieldset'); if (s) app.aim(s.id === 'portrait' ? 'face' : 'lay'); });
-  app.onclose = (n) => { if (n !== 'arrange' || !(fresh || (app.name && app.name !== before))) return; app.stir = 0.7; app.sound.bowl(0.6); };
+  app.onclose = (n) => { if (n === 'arrange') app.relaid(); if (n !== 'arrange' || !(fresh || (app.name && app.name !== before))) return; app.stir = 0.7; app.sound.bowl(0.6); };
 }

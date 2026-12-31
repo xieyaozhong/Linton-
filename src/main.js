@@ -8,6 +8,8 @@ import { DEFAULT, LIAOE, today, shichen, cn } from './content.js';
 import { setupPanels } from './panels.js';
 import { YUJI } from './coverage.js';
 import { load, redevelop } from './photo.js';
+import { setupTogether } from './together.js';
+import { People } from './people.js';
 
 const $ = (s) => document.querySelector(s), body = document.body, base = 'assets/';
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -16,7 +18,7 @@ const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2), soft 
 
 class App {
   constructor() {
-    this.sound = new Sound(); this.sound.on = store.get('mute') !== true; this.state = 'gate'; this.busy = false; this.tw = new Set(); this.on = new Float32Array(8); this.look = { yaw: 0, pitch: 0, ty: 0, tp: 0, z: 0, tz: 0 }; this.bow = 0; this.shift = 0; this.tshift = 0; this.side = 0; this.tside = 0; this.t = 0; this.stir = 0; this.sets = []; this.flowers = []; this.sheets = [];
+    this.sound = new Sound(); this.sound.on = store.get('mute') !== true; this.state = 'gate'; this.busy = false; this.tw = new Set(); this.on = new Float32Array(8); this.look = { yaw: 0, pitch: 0, ty: 0, tp: 0, z: 0, tz: 0 }; this.bow = 0; this.shift = 0; this.tshift = 0; this.side = 0; this.tside = 0; this.t = 0; this.stir = 0; this.sets = []; this.flowers = []; this.sheets = []; this.laid = new Set(); this.family = false;
     this.hall = clean(store.get('hall') || DEFAULT); this.photo = store.get('photo'); this.guest = false; this.at = '';
   }
   // offerings are remembered hall by hall
@@ -24,9 +26,9 @@ class App {
   left(k, v) { store.put(k + this.at, v); }
   async boot() {
     Sign.setBrushCoverage(YUJI);
-    const h = /[#&]t=([\w-]+)/.exec(location.hash); if (h) { const d = await decode(h[1]); if (d) { this.hall = d.hall; this.photo = d.photo; this.guest = true; let k = 5381; for (const c of h[1].slice(0, 400)) k = ((k * 33) ^ c.charCodeAt(0)) >>> 0; this.at = '.' + k.toString(36); } }
+    const h = /[#&]t=([\w-]+)/.exec(location.hash); if (h) { const d = await decode(h[1]); if (d) { this.hall = d.hall; this.photo = d.photo; this.guest = true; let k = 5381; for (const c of d.hall.room || h[1].slice(0, 400)) k = ((k * 33) ^ c.charCodeAt(0)) >>> 0; this.at = '.' + k.toString(36); } }
     if (!this.guest && this.photo && 'mono' in this.photo) try { this.photo = await redevelop(this.photo); store.put('photo', this.photo); } catch { this.photo = null; }
-    this.words(); setupPanels(this); this.bind();
+    this.words(); setupPanels(this); setupTogether(this); this.bind(); this.meet();
     const cv = $('#c'); let r; try { r = this.r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch { body.classList.add('flat'); $('#hint').textContent = '這個瀏覽器打不開立體畫面，換一個瀏覽器試試。'; return; }
     r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = 1; r.outputColorSpace = THREE.SRGBColorSpace; r.setClearColor(0x050302, 1); U.uExpo.value = 2.4;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(58, 1, 0.05, 40); this.pose = { p: new THREE.Vector3(), t: new THREE.Vector3(), f: 58 };
@@ -34,7 +36,7 @@ class App {
     this.resize(); addEventListener('resize', () => this.resize()); this.setPose(this.poses().gate);
     await this.w.load(); this.props(); U.uEnv.value = this.w.image('env.webp', { mip: true }); U.uEnv.value.wrapS = THREE.RepeatWrapping; U.uEnvMix.value = 1;
     await Promise.all([this.w.textures(), load(base + 'tex_paper.webp').then((i) => (this.xuan = i)).catch(() => {}), load(base + 'tex_wood_table.webp').then((i) => (this.board = i)).catch(() => {})]);
-    await this.dress(); this.restore(); await this.warm(); this.clock = performance.now(); r.setAnimationLoop((n) => this.frame(n)); await new Promise((k) => requestAnimationFrame(() => requestAnimationFrame(k))); body.classList.add('ready'); this.ready = true;
+    this.told = this.hall; await this.dress(); this.restore(); this.offered(); await this.warm(); this.clock = performance.now(); r.setAnimationLoop((n) => this.frame(n)); await new Promise((k) => requestAnimationFrame(() => requestAnimationFrame(k))); body.classList.add('ready'); this.ready = true; if (this.shotSrc !== this.photo?.src || this.told !== this.hall) this.dress();
     if (this.wantIn) this.enter();
   }
 
@@ -62,9 +64,12 @@ class App {
       fire: { p: v(port ? 0.36 : 0.20, 1.34, port ? -1.02 : -1.10), t: v(port ? 0.74 : 0.60, port ? 0.86 : 0.66, -2.86), f: port ? F(56) : 50 },
     };
   }
+  // with relatives kneeling in front, one stays a few steps back so that everybody fits
+  pose1(n) { const p = this.poses(); if (n !== 'hall' || !this.family) return p[n]; const port = innerWidth < innerHeight, v = (...x) => new THREE.Vector3(...x); return { p: v(0, port ? 1.70 : 1.84, port ? 0.16 : 0.05), t: v(0, port ? 1.40 : 1.20, -5.2), f: port ? p.hall.f - 1 : 47 }; }
+  gather() { const f = this.people.count > 0; if (f === this.family) return; this.family = f; if (this.sheet === 'kin' && this.tshift) this.tshift = f ? 0.50 : 0.36; if (this.state === 'hall' && this.where === 'hall' && !this.busy) this.go('hall', 3.4); }
   setPose(q) { this.pose.p.copy(q.p); this.pose.t.copy(q.t); this.pose.f = q.f; }
-  go(name, s = 1.8, e = ease) { const a = { p: this.pose.p.clone(), t: this.pose.t.clone(), f: this.pose.f }, b = this.poses()[name]; this.where = name; body.classList.toggle('near', name !== 'hall'); this.tag(); this.look.ty = this.look.tp = this.look.tz = 0; return this.tween(REDUCED ? 0.01 : s, (k) => { this.pose.p.lerpVectors(a.p, b.p, k); this.pose.t.lerpVectors(a.t, b.t, k); this.pose.f = lerp(a.f, b.f, k); }, e, 'cam'); }
-  resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, w * h > 1.6e6 ? 1.5 : 2.25); this.r.setPixelRatio(d); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.px = h * d; if (this.where || this.state === 'gate') this.setPose(this.poses()[this.where || 'gate']); }
+  go(name, s = 1.8, e = ease) { const a = { p: this.pose.p.clone(), t: this.pose.t.clone(), f: this.pose.f }, b = this.pose1(name); this.where = name; body.classList.toggle('near', name !== 'hall'); this.tag(); this.look.ty = this.look.tp = this.look.tz = 0; return this.tween(REDUCED ? 0.01 : s, (k) => { this.pose.p.lerpVectors(a.p, b.p, k); this.pose.t.lerpVectors(a.t, b.t, k); this.pose.f = lerp(a.f, b.f, k); }, e, 'cam'); }
+  resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, w * h > 1.6e6 ? 1.5 : 2.25); this.r.setPixelRatio(d); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.px = h * d; if (this.where || this.state === 'gate') this.setPose(this.pose1(this.where || 'gate')); }
 
   // ---- time
   tween(s, fn, e = soft, tag) { if (tag) for (const t of [...this.tw]) if (t.tag === tag) { this.tw.delete(t); t.ok(); } return new Promise((ok) => this.tw.add({ s: Math.max(s, 0.001), k: 0, fn, e, tag, ok })); }
@@ -86,7 +91,8 @@ class App {
     if (!REDUCED) { c.position.x += 0.010 * Math.sin(this.t * 0.31); c.position.y += 0.007 * Math.sin(this.t * 0.43 + 1); } c.position.y -= this.bow * 0.16; c.lookAt(q.t.x, q.t.y, q.t.z); c.rotateX(-this.bow * 0.42); c.fov = q.f; const g5 = 1 - Math.exp(-dt * 5); this.shift += (this.tshift - this.shift) * g5; this.side += (this.tside - this.side) * g5;
     if (Math.abs(this.shift) + Math.abs(this.side) > 0.001) c.setViewOffset(innerWidth, innerHeight, this.side * innerWidth, this.shift * innerHeight, innerWidth, innerHeight); else if (c.view) c.clearViewOffset(); c.updateProjectionMatrix(); c.updateMatrixWorld();
     if (this.sparks) { const pr = this.px / Math.tan((c.fov * Math.PI) / 360) * 0.5; this.sparks.mesh.material.uniforms.uPx.value = pr; this.motes.material.uniforms.uPx.value = pr; }
-    if (this.held) this.held.follow(); this.pin();
+    if (this.family) for (const g of this.lamps) if (!g.userData.out) { const a = c.position, l = g.position, X = Math.sign(l.x) * 1.5, dx = l.x - a.x, dz = l.z - a.z, k = clamp(((X - a.x) * dx + (-2.75 - a.z) * dz) / (dx * dx + dz * dz)), h = Math.hypot(a.x + dx * k - X, a.z + dz * k + 2.75); g.material.uniforms.uA.value = g.userData.k * soft(clamp((h - 0.06) / 0.18)); }
+    if (this.held) this.held.follow(); this.pin(); if (this.people?.count) { this.people.step(this.t); this.people.pin(c); }
   }
 
   // ---- things that are not baked
@@ -97,7 +103,7 @@ class App {
     this.petal = FX.lit([0.86, 0.85, 0.79], { side: THREE.DoubleSide, ao: true, amb: 1.6 }); this.green = FX.lit([0.10, 0.17, 0.065], { side: THREE.DoubleSide, ao: true, amb: 1.6 }); this.fgeo = [1, 2, 3].map(FX.flowerGeometry);
     this.tea = [0, 1, 2].map((i) => { const [x, y, z] = E['cup' + i], g = new THREE.Group(); g.position.copy(P(x, y, z)); const d = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), FX.lit([0.40, 0.145, 0.010], { gloss: 0.010, amb: 2 })); d.visible = false; const s = FX.smoke(0.11, 0.24, 1, 0.42); s.position.y = 0.034; g.add(d, s); this.inside.add(g); return { d, s, level: 0 }; });
     this.hits = [['tablet', [0, 5.02, 1.31], [0.26, 0.2, 0.52]], ['photo', [0, 5.42, 2.1], [0.98, 0.1, 0.78]], ['incense', [0, 4.03, 0.99], [0.34, 0.3, 0.36]], ['bowl', [0.365, 3.875, 0.92], [0.20, 0.2, 0.18]], ['fish', [-0.365, 3.875, 0.92], [0.20, 0.22, 0.18]], ['tea', [0, 3.75, 0.88], [0.28, 0.12, 0.09]], ['flower', [-0.86, 5.05, 1.42], [0.36, 0.3, 0.76]], ['flower', [0.86, 5.05, 1.42], [0.36, 0.3, 0.76]], ['paper', [0.74, 2.86, 0.2], [0.5, 0.5, 0.45]]].map(([n, c, s]) => { const h = new THREE.Mesh(new THREE.BoxGeometry(s[0], s[2], s[1])); h.position.copy(P(...c)); h.name = n; h.updateMatrixWorld(); return h; });
-    this.jossTex = FX.lit && Sign.joss(); this.gateLight(1);
+    this.jossTex = FX.lit && Sign.joss(); this.gateLight(1); this.people = new People(this);
   }
   gateLight(k) { U.uPaper.value = k; for (const g of this.lamps) g.material.uniforms.uA.value = g.userData.k * k; }
 
@@ -141,12 +147,12 @@ class App {
 
   // ---- coming in
   async enter() {
-    if (this.state !== 'gate') return; if (!this.ready) { this.wantIn = true; $('#hint').textContent = '正在點燈'; this.sound.start(); return; }
-    this.state = 'entering'; body.classList.add('entering'); this.sound.start(); this.sound.night(); this.sound.knock(); const w = this.w; w.hall.visible = true; this.inside.visible = true; const v = REDUCED ? 0.35 : 1;
+    if (this.state !== 'gate') return; if (this.sheet) return this.close(); if (this.signFirst?.()) return; if (!this.ready) { this.wantIn = true; $('#hint').textContent = '正在點燈'; this.sound.start(); return; }
+    this.state = 'entering'; body.classList.add('entering'); this.sound.start(); this.sound.night(); this.sound.knock(); const w = this.w; w.hall.visible = true; this.inside.visible = true; this.stepIn(); const v = REDUCED ? 0.35 : 1;
     await this.wait(0.75 * v); this.sound.door(3.0 * v); this.tween(3.2 * v, (k) => { w.leafL.rotation.z = 1.70 * k; w.leafR.rotation.z = -1.70 * k; }, (x) => soft(x) * 0.86 + out3(x) * 0.14);
     const lampsOut = this.lamps.filter((g) => g.userData.out); this.wait(0.9 * v).then(() => { this.sound.inside(); this.go('hall', 7.0, (x) => { const y = x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2; return y * 0.85 + soft(x) * 0.15; }).then(() => { w.out.visible = false; w.leafL.visible = w.leafR.visible = false; }); this.tween(3.4 * v, (k) => lampsOut.forEach((g) => (g.material.uniforms.uA.value = g.userData.k * (1 - k)))); });
     await this.wait(3.5 * v); for (const [i, d] of [[2, 0.55], [3, 0.55], [0, 0.5], [1, 0.5], [4, 0.45], [5, 0.0]]) { this.lightUp(i); await this.wait(d * v); }
-    await this.wait(1.4 * v); this.state = 'hall'; const kb = document.activeElement === $('#gate'); body.classList.add('in'); if (kb) $('#rites button').focus({ preventScroll: true }); this.sound.bowl(0.55); if (this.sound.on) this.wait(5).then(() => this.sound.music(true)); this.hail(); this.tag();
+    await this.wait(1.4 * v); this.state = 'hall'; const kb = document.activeElement === $('#gate'); body.classList.add('in'); if (kb) $('#rites button').focus({ preventScroll: true }); this.sound.bowl(0.55); if (this.sound.on) this.wait(5).then(() => this.sound.music(true)); this.hail(); this.tag(); this.arrive(); if (this.family && this.pose.p.z < 0) this.go('hall', 2.6);
   }
   lightUp(i) { this.sound.ignite(); this.tween(1.1, (k) => (this.on[i] = clamp(k * 1.25 - 0.32 * Math.sin(k * Math.PI) * (1 - k), 0, 1))); }
   hail() { const s = this.sets.filter((x) => x.left > 0.02); if (s.length) { const m = Math.ceil((Math.max(...s.map((x) => x.left)) * BURN) / 6e4); this.say(`上一炷香，還剩${cn(m)}分鐘。`); } else if (!store.get('seen')) { store.put('seen', 1); this.say('左右拖曳，可以看看四周。', 5); this.wait(7).then(() => { if (!this.busy && !this.sheet && this.where === 'hall') this.say('木魚、牌位和案上的東西，都可以點。', 5); }); } }
@@ -155,8 +161,8 @@ class App {
   async rite(fn) { if (this.busy || this.state !== 'hall') return; this.busy = true; body.classList.add('rite'); this.tag(); try { await fn(); } finally { this.busy = false; body.classList.remove('rite'); this.tag(); } }
 
   // ---- 上香
-  place(i) { const [x, y, z] = this.E.ash, o = [[0, 0], [-0.048, 0.010], [0.048, 0.010]][i % 3]; return P(x + o[0], y + o[1], z - 0.012); }
-  makeSet() { const s = new FX.Joss([[-0.0125, 0, 0.034, 0.006], [0, 0.002, 0.0, 0.016], [0.0125, 0, -0.034, 0.006]]); this.inside.add(s.g); return s; }
+  place(i) { const [x, y, z] = this.E.ash, o = [[0, 0], [-0.048, 0.010], [0.048, 0.010], [-0.026, -0.034], [0.026, -0.034], [-0.024, 0.046], [0.024, 0.046]][i % 7]; return P(x + o[0], y + o[1], z - 0.012); }
+  makeSet(streams = 3) { const s = new FX.Joss([[-0.0125, 0, 0.034, 0.006], [0, 0.002, 0.0, 0.016], [0.0125, 0, -0.034, 0.006]], streams); this.inside.add(s.g); return s; }
   incense() {
     return this.rite(async () => {
       const j = this.makeSet(); j.set(1, 0); const c = this.cam, tmp = new THREE.Vector3(), off = new THREE.Vector3(0, -0.60, -0.66); this.held = { follow: () => { tmp.copy(off); c.localToWorld(tmp); j.g.position.copy(tmp); j.g.quaternion.copy(c.quaternion); } };
@@ -164,11 +170,11 @@ class App {
       for (const w of ['一拜', '再拜', '三拜']) { this.say(w, 1.3); await this.tween(REDUCED ? 0.4 : 1.55, (k) => (this.bow = Math.sin(Math.PI * k) ** 1.4 * (REDUCED ? 0.25 : 1)), (x) => x); } this.bow = 0;
       const slot = this.nextSlot(), to = this.place(slot), from = j.g.position.clone(), q0 = j.g.quaternion.clone(), q1 = new THREE.Quaternion(); this.held = null; const up = Math.max(0, to.y + 0.10 - from.y);
       await this.tween(1.25, (k) => { j.g.position.lerpVectors(from, to, k); j.g.position.y += Math.sin(Math.PI * Math.min(1, k * 1.05)) * (0.06 + up * 0.5); j.g.quaternion.slerpQuaternions(q0, q1, Math.min(1, k * 1.3)); }, soft); j.g.position.copy(to); j.g.quaternion.copy(q1); this.sound.plant();
-      this.sets.push({ j, slot, t: Date.now(), left: 1 }); this.saveIncense(); await this.wait(0.7); this.sound.bowl(0.7); this.stir = 0.5; this.say('香已插上，約可燃四十五分鐘。'); await this.go('hall', 2.2);
+      this.sets.push({ j, slot, t: Date.now(), left: 1 }); this.saveIncense(); this.did('incense'); await this.wait(0.7); this.sound.bowl(0.7); this.stir = 0.5; this.say('香已插上，約可燃四十五分鐘。'); await this.go('hall', 2.2);
     });
   }
-  nextSlot() { const used = new Set(this.sets.map((s) => s.slot)); for (const i of [0, 1, 2]) if (!used.has(i)) return i; const o = this.sets.reduce((a, b) => (a.t < b.t ? a : b)); this.inside.remove(o.j.g); this.sets.splice(this.sets.indexOf(o), 1); return o.slot; }
-  saveIncense() { this.left('incense', this.sets.map(({ t, slot }) => ({ t, slot }))); }
+  nextSlot(order = [0, 1, 2, 3, 4, 5, 6]) { const used = new Set(this.sets.map((s) => s.slot)); for (const i of order) if (!used.has(i)) return i; const o = this.sets.reduce((a, b) => (a.t < b.t ? a : b)); this.inside.remove(o.j.g); this.sets.splice(this.sets.indexOf(o), 1); return o.slot; }
+  saveIncense() { this.left('incense', this.sets.filter((s) => !s.kin).slice(-3).map(({ t, slot }) => ({ t, slot }))); }
   burning() { if (this.held || !this.sets.length) return; const n = Date.now(); for (const s of [...this.sets]) { s.left = 1 - (n - s.t) / BURN; const a = s.left > 0.01 ? 1 : 0; s.j.set(Math.max(0, s.left), a); const u = s.j.smoke.material.uniforms; u.uA.value += (a * 0.95 - u.uA.value) * 0.03; u.uStir.value = this.stir; if (s.left < -1) { this.inside.remove(s.j.g); this.sets.splice(this.sets.indexOf(s), 1); this.saveIncense(); } } }
 
   // ---- 獻花
@@ -180,7 +186,7 @@ class App {
     return this.rite(async () => {
       const n = this.flowers.length; if (n >= 14) { this.say('案前已滿是白菊。'); this.stir = 0.2; return; } this.go('altar', 1.7); const m = this.flowerAt(n), to = m.userData.to, q1 = m.quaternion.clone(), q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0.4, 0.15)); this.inside.add(m); this.sound.rustle(0.8);
       const from = new THREE.Vector3(); await this.tween(1.9, (k) => { from.set(0, -0.36, -0.62); this.cam.localToWorld(from); const e = soft(clamp((k - 0.18) / 0.82)); m.position.lerpVectors(from, to, e); m.position.y += Math.sin(Math.PI * e) * 0.16; m.quaternion.slerpQuaternions(q0, q1, e); m.scale.setScalar(lerp(0.2, 1, Math.min(1, k * 5))); }, (x) => x);
-      m.position.copy(to); this.sound.rustle(0.5); this.flowers.push(m); const f = (this.got('flowers') || []).slice(-13); f.push(Date.now()); this.left('flowers', f); this.say(n ? `獻上第${cn(n + 1)}枝白菊。` : '獻上一枝白菊。'); await this.wait(0.9); await this.go('hall', 2.0);
+      m.position.copy(to); this.sound.rustle(0.5); this.flowers.push(m); const f = (this.got('flowers') || []).slice(-13); f.push(Date.now()); this.left('flowers', f); this.did('flower'); this.say(n ? `獻上第${cn(n + 1)}枝白菊。` : '獻上一枝白菊。'); await this.wait(0.9); await this.go('hall', 2.0);
     });
   }
 
@@ -189,12 +195,12 @@ class App {
   teaRite() {
     return this.rite(async () => {
       await this.go('table', 1.7); const again = this.tea[0].level > 0; for (const c of this.tea) { this.sound.pour(); await this.tween(1.05, (k) => this.fill(c, again ? 1 - Math.sin(Math.PI * k) * 0.8 : k)); this.tween(1.6, (k) => (c.s.material.uniforms.uA.value = k)); }
-      this.teaT = Date.now(); this.left('tea', this.teaT); this.say(again ? '換上了熱茶。' : '熱茶已斟上。'); await this.wait(1.8); await this.go('hall', 2.0);
+      this.teaT = Date.now(); this.left('tea', this.teaT); this.did('tea'); this.say(again ? '換上了熱茶。' : '熱茶已斟上。'); await this.wait(1.8); await this.go('hall', 2.0);
     });
   }
 
   // ---- 鳴磬、木魚
-  bowl() { if (this.state !== 'hall') return; this.sound.start(); this.sound.bowl(1); this.stir = 1; }
+  bowl() { if (this.state !== 'hall') return; this.sound.start(); this.sound.bowl(1); this.stir = 1; this.kin.bowl(); }
   fish() { if (this.state !== 'hall') return; this.sound.start(); this.sound.fish(1, 0.97 + Math.random() * 0.05); this.stir = Math.max(this.stir, 0.18); }
 
   // ---- 化紙
@@ -209,7 +215,7 @@ class App {
       const b = clamp((p.t - 0.95) / 1.9); p.u.uB.value = -0.2 + b * 1.45; if (b > 0 && b < 0.9) { this.flare = 1; if (Math.random() < 0.5) this.sparks.add(p.m.position, 0.10, 0.62, 1.7); } if (b >= 1) { this.inside.remove(p.m); p.m.geometry.dispose(); p.m.material.dispose(); this.sheets.splice(this.sheets.indexOf(p), 1); } }
     if (this.fire && !this.letterUp) { const live = this.sheets.filter((p) => p.t > 1).length; this.fire = lerp(this.fire, 0.48 + Math.min(0.75, live * 0.20), Math.min(1, dt * 2.2)); }
   }
-  paper() { return this.rite(async () => { this.count = 0; await this.toFire(0.5); body.classList.add('feeding'); this.say('點一下，添一張。', 5); this.drop(); this.feeding = true; await new Promise((ok) => (this.stopFeeding = ok)); this.feeding = false; body.classList.remove('feeding'); await this.wait(0.5); this.say(`化了${cn(this.count)}張。`); await this.leaveFire(); }); }
+  paper() { return this.rite(async () => { this.count = 0; await this.toFire(0.5); body.classList.add('feeding'); this.say('點一下，添一張。', 5); this.drop(); this.feeding = true; await new Promise((ok) => (this.stopFeeding = ok)); this.feeding = false; body.classList.remove('feeding'); await this.wait(0.5); this.say(`化了${cn(this.count)}張。`); if (this.count) this.did('paper', this.count); await this.leaveFire(); }); }
 
   // ---- 焚信
   burn(text) {
@@ -235,6 +241,19 @@ class App {
     const t = this.got('tea'); if (t && n - t < 864e5) { this.tea.forEach((c) => { this.fill(c, 1); c.s.material.uniforms.uA.value = clamp(1 - (n - t) / 9e5); }); }
   }
 
+  // ---- what relatives have offered: their incense in the same burner, their flowers on the same altar
+  offered(now) {
+    if (!this.kin?.room || !this.E) return; const n = Date.now(); for (const p of this.kin.pages()) {
+      if (p.me) continue; for (const t of p.i) { const k = p.id + 'i' + t, ms = t * 1000; if (this.laid.has(k) || n - ms > BURN) continue; this.laid.add(k); this.stand(ms, now); }
+      for (const t of p.w) { const k = p.id + 'w' + t; if (this.laid.has(k) || n - t * 1000 > WEEK) continue; this.laid.add(k); if (this.flowers.length < 14) this.lay(now); }
+      const T = p.t * 1000; if (T > (this.teaT || 0) && n - T < 864e5) { this.teaT = T; this.tea.forEach((c, i) => { const s = c.s.material.uniforms.uA; if (now) this.wait(1.2 + i * 0.4).then(() => this.tween(1.4, (k) => { this.fill(c, k); s.value = k; })); else { this.fill(c, 1); s.value = clamp(1 - (n - T) / 9e5); } }); }
+    }
+  }
+  async stand(t, now) { const j = this.makeSet(1), slot = this.nextSlot([3, 4, 5, 6, 1, 2, 0]), to = this.place(slot); j.g.position.copy(to); j.set(1, 0); this.sets.push({ j, slot, t, left: 1 - (Date.now() - t) / BURN, kin: true }); if (!now) return; j.g.visible = false; await this.wait(2.2); j.g.visible = true; this.sound.plant(); this.stir = Math.max(this.stir, 0.3); await this.tween(1.0, (k) => { j.g.position.y = to.y + 0.10 * (1 - k); j.g.scale.setScalar(0.7 + 0.3 * k); }, out3); this.sound.bowl(0.28); }
+  async lay(now) { const m = this.flowerAt(this.flowers.length), to = m.userData.to; m.position.copy(to); this.flowers.push(m); this.inside.add(m); if (!now) return; m.visible = false; await this.wait(1.3); m.visible = true; this.sound.rustle(0.4); await this.tween(1.1, (k) => { m.position.y = to.y + 0.12 * (1 - k); m.scale.setScalar(0.5 + 0.5 * k); }, out3); }
+  // paper burned by somebody else: the brazier flares for a while
+  async flareUp(n = 1) { if (this.fire) return; this.fires.visible = true; this.sound.fireOn(); this.fire = 0.5; for (let i = 0; i < Math.min(24, 6 + n); i++) this.wait(i * 0.22).then(() => { for (let k = 0; k < 3; k++) this.sparks.add(this.br, 0.16, 0.5, 1.6); }); await this.wait(Math.min(9, 4 + n * 0.3)); if (this.where === 'fire' || this.busy) return; this.fire = 0; this.wait(1.6).then(() => { if (!this.fire) this.fires.visible = false; }); }
+
   // ---- hands
   act(n) { ({ incense: () => this.incense(), flower: () => this.flower(), tea: () => this.teaRite(), paper: () => this.paper(), letter: () => !this.busy && this.state === 'hall' && this.open('letter'), bowl: () => this.bowl(), fish: () => this.fish(), tablet: () => this.near('tablet'), photo: () => (this.photo || this.name || this.guest ? this.near('photo') : this.edit()) })[n]?.(); }
   edit() { if (this.busy || this.state !== 'hall') return; this.sound.start(); this.arrange?.('face'); }
@@ -250,10 +269,10 @@ class App {
     addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (this.sheet) this.close(); else if (this.feeding) this.stopFeeding(); else if (this.where && this.where !== 'hall' && !this.busy) this.go('hall', 1.4); } }); addEventListener('hashchange', () => location.reload());
   }
   tap(x, y) {
-    if (this.sheet) return this.close(); if (this.feeding) return this.drop(); if (this.busy || this.state !== 'hall') return; const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.cam); const h = r.intersectObjects(this.hits, false)[0];
-    if (this.where !== 'hall') return this.go('hall', 1.5); if (h) this.act(h.object.name);
+    if (this.sheet) return this.close(); if (this.feeding) return this.drop(); if (this.busy || this.state !== 'hall') return; const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.cam); const h = r.intersectObjects(this.hits, false)[0], one = this.people.hit(r.ray);
+    if (this.where !== 'hall') return this.go('hall', 1.5); if (one) return this.about(one); if (h) this.act(h.object.name);
   }
-  open(n) { if (this.sheet) this.close(true); this.sheet = n; body.classList.add('sheeted'); const s = $('#' + n); s.hidden = false; void s.offsetWidth; s.classList.add('up'); const wide = innerWidth >= 760; this.tshift = wide ? 0 : n === 'arrange' ? 0.325 : 0.20; this.tside = wide ? 234 / innerWidth : 0; this.tag(); }
+  open(n) { if (this.sheet) this.close(true); this.sheet = n; body.classList.add('sheeted'); const s = $('#' + n); s.hidden = false; void s.offsetWidth; s.classList.add('up'); const wide = innerWidth >= 760; this.tshift = wide ? 0 : n === 'arrange' ? 0.325 : n === 'kin' ? (this.family ? 0.50 : 0.36) : 0.20; this.tside = wide ? 234 / innerWidth : 0; this.tag(); }
   // while the hall is being laid out, look at the part being worked on
   aim(n) { if (this.sheet !== 'arrange') return; const to = n === 'face' ? 'face' : innerWidth >= 760 ? 'hall' : 'lay'; if (this.where !== to) this.go(to, 1.0); }
   close(quiet) { const n = this.sheet; if (!n) return; this.sheet = null; const s = $('#' + n); s.classList.remove('up'); setTimeout(() => { if (this.sheet !== n) s.hidden = true; }, 420); if (!quiet) { body.classList.remove('sheeted'); this.tshift = this.tside = 0; document.activeElement?.blur?.(); if (this.where !== 'hall' && this.state === 'hall') this.go('hall', 1.2); this.tag(); this.onclose?.(n); } }

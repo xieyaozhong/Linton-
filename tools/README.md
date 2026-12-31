@@ -24,6 +24,12 @@ python tools/bake.py        # 算光：月光與燈籠、燭光、火盆三組�
 python tools/env.py         # 銅爐上的倒影
 python tools/export.py      # 打包模型與光影
 python tools/fonts.py       # 文字有新增時重跑
+
+# 跪在堂前的親友：身形、布料垂墜、頭髮與孝帶、把廳堂的光算到身上、打包
+pip install scikit-image
+python tools/kin/sdf.py && python tools/kin/drape.py && python tools/kin/figure.py
+python tools/kin/bake.py && python tools/kin/export.py && python tools/kin/looks.py
+
 npm install && npm run build
 ```
 

@@ -15,13 +15,14 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon-192.png"><link rel="apple-touch-icon" href="assets/icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="image" href="assets/door-p.webp" media="(orientation: portrait)"><link rel="preload" as="image" href="assets/door-l.webp" media="(orientation: landscape)"><link rel="preload" as="font" type="font/woff2" href="assets/fonts/ui.woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="poster" aria-hidden="true"></div>
 <canvas id="c" role="img" aria-label="燭光裡的靈堂"></canvas>
 <div id="shade" aria-hidden="true"></div>
-<button id="gate" type="button" aria-label="推開木門，走進靈堂"><span id="who"></span><span id="hint">輕觸木門</span></button>
+<button id="gate" type="button" aria-label="推開木門，走進靈堂"><span id="who"></span><span id="within"></span><span id="hint">輕觸木門</span></button>
+<div id="names" aria-hidden="true"></div>
 <p id="date"></p>
 <p id="cap" role="status" aria-live="polite"></p>
 <button id="slip" type="button">放照片、寫名字</button>
@@ -35,6 +36,7 @@
 </nav>
 <button id="done" type="button">化好了</button>
 <div id="tools">
+  <button id="open-kin" type="button">親友</button>
   <button id="open-arrange" type="button">佈置</button>
   <button id="mute" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c3.6 0 5.2 2.4 5.4 6.2.1 2.9.5 4.3 1.8 5.6H4.8c1.3-1.3 1.7-2.7 1.8-5.6C6.800 6.400 8.400 4 12 4Z"/><path d="M12 2.200V4M10 18.600c.4 1 1.100 1.500 2 1.500s1.600-.5 2-1.500"/><path class="no" d="M4 4l16 16"/></svg></button>
 </div>
@@ -62,12 +64,31 @@
     <fieldset><legend>堂上題字</legend><div id="plaques" class="chips"></div><label class="solo"><span class="vh">自己寫匾額</span><input name="plaque" maxlength="6" autocomplete="off"></label></fieldset>
     <fieldset><legend>輓聯</legend><div id="couplets" class="chips wide"></div><div class="pair"><label>上聯<input name="up" maxlength="14" autocomplete="off"></label><label>下聯<input name="down" maxlength="14" autocomplete="off"></label></div></fieldset>
     <fieldset><legend>門口</legend><label class="solo">門上的匾<input name="gate" maxlength="6" autocomplete="off"></label><p class="lab">貼在門上的示喪</p><div id="notices" class="chips"></div></fieldset>
-    <fieldset><legend>請親友來</legend><p class="fine">連結裡就裝著這座靈堂的佈置，點開就能推門進來。每個人上的香、獻的花，留在各自的裝置裡。</p><label class="tick" hidden><input name="withpic" type="checkbox">連結附上照片，會變得很長</label><input id="url" readonly hidden aria-label="分享連結"><div class="row"><button id="copy" type="button" class="main">複製連結</button><button id="share" type="button" class="soft">傳給親友</button></div><p id="told" class="fine" role="status"></p></fieldset>
+    <fieldset><legend>請親友來</legend><p class="fine">把這座靈堂的連結傳給親友，就能在堂裡看到彼此，一起上香。</p><div class="row"><button id="to-kin" type="button" class="soft">請親友來</button></div></fieldset>
     <button id="reset" type="button" class="plain">恢復原樣</button>
   </div>
 </section>
+<section id="sign" class="sheet" aria-labelledby="st" hidden>
+  <header><h2 id="st">請簽名</h2><button id="nosign" type="button">不留名</button></header>
+  <label class="solo">你的稱呼<input name="me" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="例如 大女兒淑芬"></label>
+  <p class="lab">你在堂裡的樣子</p><div class="looks" role="radiogroup" aria-label="你在堂裡的樣子"></div>
+  <p class="fine">拿到這個連結的親友，會看到你的稱呼，和你上的香、獻的花。</p>
+  <button id="signed" type="button" class="main">推門進堂</button>
+</section>
+
+<section id="kin" class="sheet" aria-labelledby="kt" hidden>
+  <header><h2 id="kt">一起祭拜</h2><button type="button" data-close>完成</button></header>
+  <div class="scroll">
+    <fieldset><legend>在堂的人</legend><ul id="present" class="folk"></ul><p id="alone" class="fine"></p></fieldset>
+    <fieldset><legend>請親友來</legend><label class="tick" hidden><input name="withpic" type="checkbox">讓親友也看到照片</label><input id="url" readonly hidden aria-label="分享連結"><div class="row"><button id="share" type="button" class="main">傳給親友</button><button id="copy" type="button" class="soft">複製連結</button></div><p id="told" class="fine" role="status"></p></fieldset>
+    <fieldset><legend>如何稱呼</legend><label class="solo"><span class="vh">你的稱呼</span><input name="me" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="例如 大女兒淑芬"></label>
+      <p class="lab">你在堂裡的樣子</p><div class="looks" role="radiogroup" aria-label="你在堂裡的樣子"></div></fieldset>
+    <fieldset id="book" hidden><legend>來過的人</legend><ul id="past" class="folk"></ul></fieldset>
+    <p id="wire" class="fine"></p>
+  </div>
+</section>
 <noscript><p class="noscript">這座靈堂需要開啟 JavaScript 才進得去。</p></noscript>
-<link rel="stylesheet" href="assets/fonts/fonts.css?v=2">
-<script type="module" src="app.js?v=2"></script>
+<link rel="stylesheet" href="assets/fonts/fonts.css?v=3">
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>
