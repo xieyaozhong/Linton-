@@ -15,7 +15,7 @@ button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulati
 .ready #c{opacity:1}
 #shade{pointer-events:none;background:radial-gradient(120% 78% at 50% 44%,transparent 52%,rgba(6,3,1,.62) 100%)}
 #shade::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(8,4,2,.78),rgba(8,4,2,.32) 14%,transparent 27%);transition:opacity .6s}
-.near #shade::after{opacity:.4}.sheeted #shade::after{opacity:0}
+.near #shade::after,.sheeted #shade::after{opacity:0}
 #gate{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:14px;padding-bottom:calc(52px + var(--sb));transition:opacity .5s}
 #gate:focus-visible{outline-offset:-10px}
 #hint{font-family:var(--brush);font-size:22px;letter-spacing:.3em;text-indent:.3em;color:var(--ivory);text-shadow:0 1px 10px #000,0 0 2px #000;animation:breathe 4.2s ease-in-out infinite}
@@ -70,6 +70,7 @@ button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulati
 .main{height:48px;padding:0 26px;background:var(--indigo);color:#f3ead4;font-size:17px;letter-spacing:.1em}
 .main:disabled{opacity:.38;cursor:default}
 #send{display:block;width:100%;margin-top:14px}
+#arrange .scroll,#words{scrollbar-width:thin;scrollbar-color:rgba(51,71,95,.42) transparent}
 #arrange .scroll{max-height:min(56dvh,560px,calc(var(--vh,100dvh) - 92px));overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin:0 -20px;padding:0 20px 12px}
 fieldset{border:0;border-top:1px solid var(--rule);margin:0;padding:14px 0 18px;min-width:0}
 fieldset:first-of-type{border-top:0}
