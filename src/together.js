@@ -30,7 +30,7 @@ export function setupTogether(app) {
     pages() { if (app.ready) app.offered(); show(); },
     line() { wire(); },
     // the owner has changed something: the hall in front of us changes with it
-    hall(o) { if (!app.guest) return; const p = picture(o.i), h = clean({ ...full(o.h), room: app.hall.room, own: app.hall.own }), same = wording(h) === wording(app.hall); app.hall = h; if (p || app.sent) { app.photo = p; app.sent = !!p; } if (app.ready) app.dress(same ? 'photo' : undefined); else app.words(); },
+    hall(o) { if (!app.guest) return; const p = picture(o.i), h = clean({ ...full(o.h), room: app.hall.room, own: app.hall.own }), same = wording(h) === wording(app.hall); app.hall = h; if (p || app.sent) { app.photo = p; app.sent = !!p; } app.given = { hall: { ...h }, photo: app.photo }; if (app.ready) app.dress(same ? 'photo' : undefined); else app.words(); },
   }));
   app.did = (what, n) => { if (!kin.inside) return; const t = now(), m = kin.mine; kin.write({ l: t, ...{ incense: { i: [...m.i, t] }, flower: { w: [...m.w, t] }, tea: { t }, paper: { p: [t, n] } }[what] }); };
   const mine = () => ({ i: (app.got('incense') || []).map((x) => x.t / 1000), w: (app.got('flowers') || []).map((t) => t / 1000), t: (app.got('tea') || 0) / 1000 });
@@ -66,7 +66,7 @@ export function setupTogether(app) {
   const note = (t) => { $('#told').textContent = t; }, pic = $('[name="withpic"]'), share = $('#share'), copy = $('#copy'); let ready = null, turn = 0;
   const prepare = async () => { const k = ++turn, h = app.hall; ready = null; let room = h.room, own = h.own; if (able() && !room) room = newRoom(); if (room && !own && !app.guest) own = (await kin.ident(room)).slice(0, 16); const url = location.origin + location.pathname + '#t=' + (await encode({ ...h, room, own })); if (k === turn) ready = { url, room, own }; return { url, room, own }; };
   // the owner's page: the layout, and the photo when relatives may see it
-  const hang = async () => { if (!kin.host) return; const o = { h: brief(app.hall), i: app.photo && pic.checked ? (await pocket(app.photo)).replace(/^data:image\/(\w+);base64,/, '$1,') : '' }, s = JSON.stringify(o); let k = 5381; for (let i = 0; i < s.length; i++) k = ((k * 33) ^ s.charCodeAt(i)) >>> 0; if (store.get('sent') === app.hall.room + k && kin.slate) return; await kin.hang(o); store.put('sent', app.hall.room + k); };
+  const hang = async () => { if (!kin.host || app.guest) return; const o = { h: brief(app.hall), i: app.photo && pic.checked ? (await pocket(app.photo)).replace(/^data:image\/(\w+);base64,/, '$1,') : '' }, s = JSON.stringify(o); let k = 5381; for (let i = 0; i < s.length; i++) k = ((k * 33) ^ s.charCodeAt(i)) >>> 0; if (store.get('sent') === app.hall.room + k && kin.slate) return; await kin.hang(o); store.put('sent', app.hall.room + k); };
   // from the first time the link goes out, this hall listens for relatives
   const openUp = async ({ room, own }) => { if (!room) return; Object.assign(app.hall, { room, own }); if (!app.guest) { store.put('hall', app.hall); store.put('shared', true); } await join(); kin.own = own || kin.own; hang(); if (app.state === 'hall') kin.enter(); show(); };
   if (!navigator.share) { share.hidden = true; copy.className = 'main'; }
@@ -74,7 +74,7 @@ export function setupTogether(app) {
   copy.addEventListener('click', async () => { const r = ready || (await prepare()); openUp(r); try { await navigator.clipboard.writeText(r.url); note('連結已複製，貼給親友就能進來。'); } catch { const i = $('#url'); i.hidden = false; i.value = r.url; i.focus(); i.select(); note('請長按上面這串連結來複製。'); } });
   pic.checked = store.get('showpic') === true; pic.addEventListener('change', () => { store.put('showpic', pic.checked); hang(); });
   app.relaid = () => hang();
-  app.together = () => { if (app.busy || app.state !== 'hall') return; note(''); $('#url').hidden = true; pic.closest('label').hidden = !app.photo; mark(); app.open('kin'); $('.scroll', K).scrollTop = 0; if (app.where !== 'hall') app.go('hall', 1.0); prepare(); show(); };
+  app.together = () => { if (app.busy || app.state !== 'hall') return; note(''); $('#url').hidden = true; pic.closest('label').hidden = !app.photo || app.guest || (!!kin.room && !kin.host); mark(); app.open('kin'); $('.scroll', K).scrollTop = 0; if (app.where !== 'hall') app.go('hall', 1.0); prepare(); show(); };
   top.addEventListener('click', () => { app.sound.start(); app.together(); }); $('#to-kin').addEventListener('click', () => app.together());
 
   // ---- when to listen: as a visitor, or as the owner of a hall that has been passed on
@@ -85,7 +85,10 @@ export function setupTogether(app) {
   // stepping in: relatives who are already kneeling should be there when the doors open
   app.stepIn = () => { for (const p of kin.here.values()) app.people.add(p, true); };
   app.arrive = () => { kin.enter(); app.offered(); show(); setTimeout(() => { const L = [...kin.here.values()]; if (L.length) tell(`${both(L)}也在堂內。`); }, 1500); };
-  app.part = () => { kin.leave(); show(); };
+  // starting over on this device: relatives keep the hall they have, and the next one is not passed on unasked
+  app.part = () => { kin.leave(); pic.checked = false; for (const k of ['showpic', 'sent']) store.put(k, null); store.put('shared', false); show(); };
+  // the owner takes the hall back from its link: relatives go on seeing the photo they already see
+  app.claimed = () => { if (kin.host && app.sent) { pic.checked = true; store.put('showpic', true); } };
   app.about = (id) => { const p = kin.here.get(id), b = kin.pages().find((x) => x.id === id); if (!p) return; const d = b ? deeds(b, p.j - 90) : ''; app.say(`${who(p)}，${clock(p.j)} 進堂${d ? `，已${d}` : ''}。`, 3.6); };
   show();
 }

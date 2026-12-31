@@ -9,6 +9,7 @@ import { setupPanels } from './panels.js';
 import { YUJI } from './coverage.js';
 import { load, redevelop } from './photo.js';
 import { setupTogether } from './together.js';
+import { owns } from './kin.js';
 import { People } from './people.js';
 
 const $ = (s) => document.querySelector(s), body = document.body, base = 'assets/';
@@ -26,7 +27,7 @@ class App {
   left(k, v) { store.put(k + this.at, v); }
   async boot() {
     Sign.setBrushCoverage(YUJI);
-    const h = /[#&]t=([\w-]+)/.exec(location.hash); if (h) { const d = await decode(h[1]); if (d) { this.hall = d.hall; this.photo = d.photo; this.guest = true; let k = 5381; for (const c of d.hall.room || h[1].slice(0, 400)) k = ((k * 33) ^ c.charCodeAt(0)) >>> 0; this.at = '.' + k.toString(36); } }
+    const h = /[#&]t=([\w-]+)/.exec(location.hash); if (h) { const d = await decode(h[1]); if (d?.hall.room && d.hall.room === this.hall.room && (await owns(d.hall))) history.replaceState(null, '', location.pathname + location.search); else if (d) { this.hall = d.hall; this.photo = d.photo; this.given = { hall: { ...d.hall }, photo: d.photo }; this.guest = true; let k = 5381; for (const c of d.hall.room || h[1].slice(0, 400)) k = ((k * 33) ^ c.charCodeAt(0)) >>> 0; this.at = '.' + k.toString(36); } }
     if (!this.guest && this.photo && 'mono' in this.photo) try { this.photo = await redevelop(this.photo); store.put('photo', this.photo); } catch { this.photo = null; }
     this.words(); setupPanels(this); setupTogether(this); this.bind(); this.meet();
     const cv = $('#c'); let r; try { r = this.r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch { body.classList.add('flat'); $('#hint').textContent = '這個瀏覽器打不開立體畫面，換一個瀏覽器試試。'; return; }
@@ -65,7 +66,7 @@ class App {
     };
   }
   // with relatives kneeling in front, one stays a few steps back so that everybody fits
-  pose1(n) { const p = this.poses(); if (n !== 'hall' || !this.family) return p[n]; const port = innerWidth < innerHeight, v = (...x) => new THREE.Vector3(...x); return { p: v(0, port ? 1.70 : 1.84, port ? 0.16 : 0.05), t: v(0, port ? 1.40 : 1.20, -5.2), f: port ? p.hall.f - 1 : 47 }; }
+  pose1(n) { const p = this.poses(); if (n !== 'hall' || !this.family) return p[n]; const port = innerWidth < innerHeight, v = (...x) => new THREE.Vector3(...x); return { p: v(0, port ? 1.70 : 1.84, port ? 0.16 : 0.05), t: v(0, port ? 1.40 : 1.00, -5.2), f: port ? p.hall.f - 1 : 52 }; }
   gather() { const f = this.people.count > 0; if (f === this.family) return; this.family = f; if (this.sheet === 'kin' && this.tshift) this.tshift = f ? 0.50 : 0.36; if (this.state === 'hall' && this.where === 'hall' && !this.busy) this.go('hall', 3.4); }
   setPose(q) { this.pose.p.copy(q.p); this.pose.t.copy(q.t); this.pose.f = q.f; }
   go(name, s = 1.8, e = ease) { const a = { p: this.pose.p.clone(), t: this.pose.t.clone(), f: this.pose.f }, b = this.pose1(name); this.where = name; body.classList.toggle('near', name !== 'hall'); this.tag(); this.look.ty = this.look.tp = this.look.tz = 0; return this.tween(REDUCED ? 0.01 : s, (k) => { this.pose.p.lerpVectors(a.p, b.p, k); this.pose.t.lerpVectors(a.t, b.t, k); this.pose.f = lerp(a.f, b.f, k); }, e, 'cam'); }

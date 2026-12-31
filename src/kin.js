@@ -14,6 +14,9 @@ const tag = (e, k) => (Array.isArray(e.tags) ? e.tags : []).find((t) => t[0] ===
 export const now = () => Math.floor(Date.now() / 1000);
 export const newRoom = () => b64(rand(16));
 export const able = () => !!(window.WebSocket && window.crypto?.subtle);
+// the key this device signs with in a hall, the same each time; and whether the hall was set up on this device
+const self = (k, room) => sha('linton/me/' + k + '/' + room);
+export const owns = async ({ room, own }) => { const k = store.get('me')?.k; return !!(k && room && own && able()) && hex(schnorr.getPublicKey(await self(k, room))).startsWith(own); };
 export const LOOKS = ['ji', 'zan', 'chang', 'lao', 'tong'];
 export const NAME = 12;
 const text = (s, n) => [...String(s ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]/g, '').trim()].slice(0, n).join('');
@@ -24,9 +27,9 @@ const tidy = (o) => ({ n: text(o.n, NAME), f: LOOKS.includes(o.f) ? o.f : LOOKS[
 class Line {
   constructor(url, kin) { this.url = url; this.kin = kin; this.pause = 1; this.open(); }
   open() {
-    if (this.dead) return; let w; this.has = new Map(); this.wallAt = 0; this.caught = false; try { w = this.ws = new WebSocket(this.url); } catch { return this.again(); }
-    const slow = setTimeout(() => w.readyState === 0 && w.close(), 12e3); w.onopen = () => { if (this.dead) return w.close(); clearTimeout(slow); this.up = true; this.since = now(); const t = this.kin.topic; this.send(['REQ', 'p', { kinds: [PAGE], '#d': [t], limit: 200 }]); this.send(['REQ', 'h', { kinds: [PAGE], '#d': [this.kin.wall], limit: 3 }]); this.send(['REQ', 'n', { kinds: [NOTE], '#t': [t], since: now() - 40 }]); this.kin.greet(this); };
-    w.onmessage = (m) => { if (this.ws !== w) return; let d; try { d = JSON.parse(m.data); } catch { return; } if (d[0] === 'EVENT') this.kin.take(d[2], this); else if (d[0] === 'EOSE' && d[1] === 'p') { this.caught = true; this.kin.caught(this); } else if (d[0] === 'EOSE' && d[1] === 'h') this.kin.rehang(this); };
+    if (this.dead) return; let w; this.has = new Map(); this.wallAt = 0; this.caught = this.tuned = false; try { w = this.ws = new WebSocket(this.url); } catch { return this.again(); }
+    const slow = setTimeout(() => w.readyState === 0 && w.close(), 12e3); w.onopen = () => { if (this.dead) return w.close(); clearTimeout(slow); this.up = true; this.since = now(); const t = this.kin.topic; this.send(['REQ', 'p', { kinds: [PAGE], '#d': [t], limit: 200 }]); this.send(['REQ', 'h', { kinds: [PAGE], '#d': [this.kin.wall], limit: 3 }]); this.send(['REQ', 'n', { kinds: [NOTE], '#t': [t], since: now() - 90 }]); this.kin.greet(this); };
+    w.onmessage = (m) => { if (this.ws !== w) return; let d; try { d = JSON.parse(m.data); } catch { return; } if (d[0] === 'EVENT') this.kin.take(d[2], this); else if (d[0] === 'EOSE' && d[1] === 'p') { this.caught = true; this.kin.caught(this); } else if (d[0] === 'EOSE' && d[1] === 'h') this.kin.rehang(this); else if (d[0] === 'EOSE' && d[1] === 'n') this.tuned = true; };
     w.onerror = () => w.close(); w.onclose = () => { clearTimeout(slow); if (this.ws !== w) return; if (this.up && now() - this.since > 30) this.pause = 1; this.up = false; this.kin.changed(); this.again(); };
   }
   again() { if (this.dead) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.open(), this.pause * 1000 * (0.7 + Math.random() * 0.6)); this.pause = Math.min(60, this.pause * 2); }
@@ -38,37 +41,37 @@ class Line {
 export class Kin {
   // on: { come(p, quiet), go(p), was(p), act(p, what, n), bowl(p), pages(), line(), hall(o) }
   constructor(on) {
-    this.on = on; this.lines = []; this.here = new Map(); this.book = new Map(); this.seen = new Set(); this.told = new Map(); this.me = store.get('me') || {}; if (!this.me.k) { this.me.k = b64(rand(32)); this.me.n = ''; store.put('me', this.me); } if (!LOOKS.includes(this.me.f)) this.me.f = LOOKS[un64(this.me.k)[0] % 3]; this.mine = null; this.last = 0;
+    this.on = on; this.lines = []; this.here = new Map(); this.book = new Map(); this.seen = new Set(); this.byes = new Map(); this.me = store.get('me') || {}; if (!this.me.k) { this.me.k = b64(rand(32)); this.me.n = ''; store.put('me', this.me); } if (!LOOKS.includes(this.me.f)) this.me.f = LOOKS[un64(this.me.k)[0] % 3]; this.mine = null; this.last = 0;
     addEventListener('pagehide', () => this.away()); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.hid = now(); this.away(); } else this.back(); }); addEventListener('online', () => this.lines.forEach((l) => l.up || l.fresh()));
   }
   get live() { return this.lines.some((l) => l.up); }
   get relays() { const q = new URLSearchParams(location.search).get('relay'); return q && /^ws:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(q.split(',')[0]) ? q.split(',') : RELAYS; }
   async join(room, own = '', mine = {}) {
     if (this.room === room) { this.own = own || this.own; return this; } this.leave(); const turn = (this.turn = (this.turn || 0) + 1); this.room = room; this.own = own;
-    const [t, k, s, l] = await Promise.all([sha('linton/room/' + room), sha('linton/key/' + room), sha('linton/me/' + this.me.k + '/' + room), sha('linton/hall/' + room)]), key = await crypto.subtle.importKey('raw', k, 'AES-GCM', false, ['encrypt', 'decrypt']); if (turn !== this.turn) return this;
+    const [t, k, s, l] = await Promise.all([sha('linton/room/' + room), sha('linton/key/' + room), self(this.me.k, room), sha('linton/hall/' + room)]), key = await crypto.subtle.importKey('raw', k, 'AES-GCM', false, ['encrypt', 'decrypt']); if (turn !== this.turn) return this;
     this.topic = hex(t).slice(0, 40); this.wall = hex(l).slice(0, 40); this.key = key; this.sk = s; this.id = hex(schnorr.getPublicKey(s)); this.mine = tidy({ ...mine, n: this.me.n, f: this.me.f, ...(this.own && this.id.startsWith(this.own) ? { x: store.get('hidden') } : {}) }); this.ready = false;
     for (const e of [store.get('hung.' + this.topic.slice(0, 8)), ...(store.get('book.' + this.topic.slice(0, 8)) || [])]) if (e) await this.take(e, null); if (turn !== this.turn) return this;
     this.lines = this.relays.map((u) => new Line(u, this)); this.beat = setInterval(() => { if (this.inside && !document.hidden) this.hi(); this.sweep(); }, BEAT * 1000); this.brush = setInterval(() => this.sweep(), 9e3); return this;
   }
-  async ident(room) { return hex(schnorr.getPublicKey(await sha('linton/me/' + this.me.k + '/' + room))); }
-  leave() { if (!this.room) return; this.away(); this.lines.forEach((l) => l.end()); this.lines = []; clearInterval(this.beat); clearInterval(this.brush); clearTimeout(this.rt); this.rt = 0; for (const p of this.here.values()) { clearTimeout(p.bye); this.on.go(p, true); } this.here.clear(); this.book.clear(); this.seen.clear(); this.room = this.raw = this.bye = this.slate = null; this.inside = this.ready = false; this.changed(); }
-  get host() { return !!(this.own && this.id?.startsWith(this.own)); }
+  async ident(room) { return hex(schnorr.getPublicKey(await self(this.me.k, room))); }
+  leave() { if (!this.room) return; this.away(); this.lines.forEach((l) => l.end()); this.lines = []; clearInterval(this.beat); clearInterval(this.brush); clearTimeout(this.rt); this.rt = 0; for (const p of this.here.values()) { clearTimeout(p.bye); this.on.go(p, true); } this.here.clear(); this.book.clear(); this.seen.clear(); this.byes.clear(); this.own = ''; this.room = this.id = this.raw = this.bye = this.slate = null; this.inside = this.ready = false; this.changed(); }
+  get host() { return !!(this.room && this.own && this.id?.startsWith(this.own)); }
   get hidden() { for (const [id, b] of this.book) if (this.own && id.startsWith(this.own)) return b.o.x; return this.host ? this.mine.x : []; }
 
   // ---- sealing
   async seal(kind, o, d) { const iv = rand(12), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(this.id + kind + d) }, this.key, enc.encode(JSON.stringify(o)))), u = new Uint8Array(12 + c.length); u.set(iv); u.set(c, 12); return b64(u); }
   async unseal(e) { const u = un64(e.content); return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12), additionalData: enc.encode(e.pubkey + e.kind + (tag(e, 'd') || '')) }, this.key, u.subarray(12)))); }
   async slip(kind, o, d = kind === PAGE ? this.topic : '') {
-    const at = kind === PAGE ? (this.last = Math.max(now(), this.last + 1)) : now(), e = { pubkey: this.id, created_at: at, kind, tags: kind === PAGE ? [['d', d], ['expiration', String(at + KEEP)]] : [['t', this.topic]], content: await this.seal(kind, o, d) };
+    const at = kind === PAGE ? (this.last = Math.max(now(), this.last + 1)) : Math.max(now(), (this.left || 0) + 1), e = { pubkey: this.id, created_at: at, kind, tags: kind === PAGE ? [['d', d], ['expiration', String(at + KEEP)]] : [['t', this.topic]], content: await this.seal(kind, o, d) };
     const id = await sha(JSON.stringify([0, e.pubkey, e.created_at, e.kind, e.tags, e.content])); e.id = hex(id); e.sig = hex(await schnorr.signAsync(id, this.sk)); this.seen.add(e.id); return e;
   }
   post(e) { const s = JSON.stringify(['EVENT', e]); for (const l of this.lines) l.send(s); }
 
   // ---- being here
-  async hi(ask, line) { const room = this.room; if (!room) return; const o = { k: 'hi', n: this.me.n, f: this.me.f, j: this.since }; if (ask) o.a = 1; const e = await this.slip(NOTE, o); if (this.room !== room) return; line ? line.send(['EVENT', e]) : this.post(e); this.bye = await this.slip(NOTE, { k: 'bye' }); }
+  async hi(ask, line) { const room = this.room; if (!room) return; const o = { k: 'hi', n: this.me.n, f: this.me.f, j: this.since }; if (ask) o.a = 1; const e = await this.slip(NOTE, o), bye = await this.slip(NOTE, { k: 'bye' }); if (this.room !== room || document.hidden) return; this.bye = bye; if (line) return line.send(['EVENT', e]); this.post(e); this.said = Date.now(); }
   async greet(line) { this.changed(); if (this.inside) return this.hi(1, line); line.send(['EVENT', await this.slip(NOTE, { k: 'ask' })]); }
   enter() { if (!this.room || this.inside) return; this.inside = true; this.since = now(); this.hi(1); this.write({ s: this.mine.s || now(), l: now() }); }
-  away() { if (this.inside && this.bye) this.post(this.bye); }
+  away() { if (this.inside && this.bye) { this.post(this.bye); this.left = this.bye.created_at; } }
   back() { if (!this.room) return; const long = now() - (this.hid || now()) > 20; for (const l of this.lines) if (long || !l.up) l.fresh(); if (this.inside && !long) this.hi(1); this.sweep(); }
   bowl() { if (!this.inside || Date.now() - (this.rang || 0) < 2500) return; this.rang = Date.now(); this.slip(NOTE, { k: 'bowl' }).then((e) => this.post(e)); }
   name(n, f) { this.me.n = cleanName(n); if (LOOKS.includes(f)) this.me.f = f; store.put('me', this.me); if (!this.room) return; clearTimeout(this.nt); this.nt = setTimeout(() => { if (this.inside) { this.hi(); this.write({}); } }, 700); Object.assign(this.mine, { n: this.me.n, f: this.me.f }); }
@@ -81,14 +84,18 @@ export class Kin {
   // ---- hearing from others
   async take(e, line) {
     if (!e || typeof e.pubkey !== 'string' || typeof e.content !== 'string' || e.content.length > (e.kind === PAGE && tag(e, 'd') === this.wall ? 9e4 : 6000) || (e.kind !== PAGE && e.kind !== NOTE)) return; if (e.kind === PAGE && tag(e, 'd') === this.wall) return this.hung(e, line); if (e.kind === PAGE && line) line.has.set(e.pubkey, Math.max(e.created_at, line.has.get(e.pubkey) || 0));
-    if (this.seen.has(e.id)) return; this.seen.add(e.id); if (this.seen.size > 3000) this.seen = new Set([...this.seen].slice(-1200)); const room = this.room; let o; try { o = await this.unseal(e); } catch { return; } if (this.room !== room || !o) return;           // sealed with some other key
-    if (e.kind === PAGE) this.page(e, o, !!line?.caught); else if (Math.abs(now() - e.created_at) < 900) this.note(e.pubkey, o);
+    if (this.seen.has(e.id)) return; this.seen.add(e.id); if (this.seen.size > 3000) this.seen = new Set([...this.seen].slice(-1200)); const room = this.room, fresh = !!line?.caught, live = !!line && (line.tuned || e.created_at >= line.since); let o; try { o = await this.unseal(e); } catch { return; } if (this.room !== room || !o) return;           // sealed with some other key
+    if (e.kind === PAGE) return this.page(e, o, fresh); if (!live) this.seen.delete(e.id); if (Math.abs(now() - e.created_at) < 900) this.note(e.pubkey, o, e.created_at, live);
   }
-  note(id, o) {
-    if (id === this.id || this.hidden.includes(id)) return; const p = this.here.get(id), t = Date.now(); if (o.k === 'ask') return this.reply(id); if (o.k === 'bye') { if (p && !p.bye) p.bye = setTimeout(() => this.out(p), 6000); return; } if (o.k === 'bowl') { if (p) this.on.bowl(p); return; } if (o.k !== 'hi') return;
-    const n = text(o.n, NAME), f = LOOKS.includes(o.f) ? o.f : LOOKS[0]; if (p) { clearTimeout(p.bye); p.bye = 0; p.t = t; if (p.n !== n || p.f !== f) { const old = { ...p }; p.n = n; p.f = f; this.on.was(p, old); } } else { const q = { id, n, f, j: sec(o.j) || now(), t }; this.here.set(id, q); this.on.come(q, !this.inside || now() - this.since < 4); } if (o.a) this.reply(id);
+  // Relays repeat the notes of the last minutes, newest first, to whoever connects. From those one learns only who has said
+  // goodbye; who is here shows from the answers, since everybody inside greets a newcomer within a second or two
+  note(id, o, at, live) {
+    if (id === this.id || this.hidden.includes(id)) return; const p = this.here.get(id), t = Date.now(); if (o.k === 'bye') { this.byes.set(id, Math.max(at, this.byes.get(id) || 0)); if (p && !p.bye && at >= p.at) p.bye = setTimeout(() => this.out(p), 6000); return; }
+    if (!live) return; if (o.k === 'ask') return this.reply(); if (o.k === 'bowl') { if (p) this.on.bowl(p); return; } if (o.k !== 'hi' || at <= (this.byes.get(id) || 0) || at < p?.at) return;
+    const n = text(o.n, NAME), f = LOOKS.includes(o.f) ? o.f : LOOKS[0]; if (p) { clearTimeout(p.bye); p.bye = 0; p.t = t; p.at = at; if (p.n !== n || p.f !== f) { const old = { ...p }; p.n = n; p.f = f; this.on.was(p, old); } } else { const q = { id, n, f, j: sec(o.j) || now(), t, at }; this.here.set(id, q); this.on.come(q, !this.inside || now() - this.since < 4); } if (o.a) this.reply();
   }
-  reply(id) { const t = Date.now(); if (!this.inside || document.hidden || t - (this.told.get(id) || 0) < 8000) return; this.told.set(id, t); this.rt ||= setTimeout(() => { this.rt = 0; this.hi(); }, 60 + Math.random() * 700); }
+  // one answer serves several questions: a newcomer asks once on every relay
+  reply() { if (this.inside && !document.hidden) this.rt ||= setTimeout(() => { this.rt = 0; if (this.inside) this.hi(); }, Math.max(0, (this.said || 0) + 1500 - Date.now()) + 60 + Math.random() * 700); }
   page(e, raw, fresh) {
     const was = this.book.get(e.pubkey); if (was && was.e.created_at >= e.created_at) return; const o = tidy(raw), own = e.pubkey === this.id; this.book.set(e.pubkey, { e, o });
     if (own) { this.last = Math.max(this.last, e.created_at); if (!this.raw || this.raw.created_at < e.created_at) { this.raw = e; const m = this.mine; this.mine = tidy({ ...o, n: this.me.n || o.n, f: this.me.f, s: Math.min(o.s || 9e9, m.s || 9e9), i: [...new Set([...o.i, ...m.i])].sort(), w: [...new Set([...o.w, ...m.w])].sort(), t: Math.max(o.t, m.t), x: o.x.length ? o.x : m.x }); } }
@@ -103,7 +110,7 @@ export class Kin {
   shelve() { clearTimeout(this.st); const k = 'book.' + this.topic.slice(0, 8); this.st = setTimeout(() => { if (this.room) store.put(k, [...this.book.values()].map((b) => b.e).sort((a, b) => a.created_at - b.created_at).slice(-80)); }, 900); }
   // the hall as its owner last laid it out; only the owner's own page counts
   async hang(o) { if (!this.host) return; const room = this.room, e = await this.slip(PAGE, o, this.wall); if (this.room !== room) return; this.slate = e; store.put('hung.' + this.topic.slice(0, 8), e); this.post(e); }
-  async hung(e, line) { if (!this.own || !e.pubkey.startsWith(this.own)) return; if (line) line.wallAt = Math.max(line.wallAt, e.created_at); if (this.slate && this.slate.created_at >= e.created_at) return; const room = this.room; let o; try { o = await this.unseal(e); } catch { return; } if (this.room !== room || !o || (this.slate && this.slate.created_at >= e.created_at)) return; this.slate = e; this.last = this.host ? Math.max(this.last, e.created_at) : this.last; store.put('hung.' + this.topic.slice(0, 8), e); if (!this.host) this.on.hall(o); }
+  async hung(e, line) { if (!this.own || !e.pubkey.startsWith(this.own)) return; if (line) line.wallAt = Math.max(line.wallAt, e.created_at); if (this.slate && this.slate.created_at >= e.created_at) return; const room = this.room; let o; try { o = await this.unseal(e); } catch { return; } if (this.room !== room || !o || (this.slate && this.slate.created_at >= e.created_at)) return; this.slate = e; this.last = this.host ? Math.max(this.last, e.created_at) : this.last; store.put('hung.' + this.topic.slice(0, 8), e); this.on.hall(o); }
   rehang(line) { if (this.slate && line.wallAt < this.slate.created_at) line.send(['EVENT', this.slate]); }
   // everyone who has signed, latest first
   pages() { const h = this.hidden; return [...this.book].filter(([id]) => !h.includes(id)).map(([id, b]) => ({ id, ...b.o, me: id === this.id })).sort((a, b) => b.l - a.l); }

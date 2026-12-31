@@ -1,6 +1,6 @@
 // Two sheets of paper: a letter to burn, and the page where the hall is laid out.
 import { DEFAULT, RELATIONS, PLAQUES, COUPLETS, NOTICES, tabletFor, gateFor, splitName, units, isLao, cn } from './content.js';
-import { store, clean } from './store.js';
+import { store, clean, wording } from './store.js';
 import { load, develop, place } from './photo.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(a)) n === 'text' ? (e.textContent = v) : n.startsWith('on') ? e.addEventListener(n.slice(2), v) : v != null && e.setAttribute(n, v); e.append(...k); return e; };
@@ -68,13 +68,21 @@ export function setupPanels(app) {
   shot.addEventListener('wheel', (e) => { if (!app.photo) return; e.preventDefault(); move(0, 0, (app.photo.z || 1) * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
   shot.addEventListener('keydown', (e) => { const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!app.photo) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } return; } if (k && img) { e.preventDefault(); const u = css() * 8; move(k[0] * u, k[1] * u); } });
 
-  $('#reset').addEventListener('click', () => { app.hall = { ...DEFAULT }; app.photo = null; if (!app.guest) { app.part(); store.put('shared', false); } keep(); if (!app.guest) store.put('photo', null); show(); tell(NOTE); preview(); paint('plaque', 'couplet', 'tablet', 'lantern', 'notice', 'photo', 'name'); });
-  $('#mine').addEventListener('click', () => { for (const k of ['incense', 'flowers', 'tea']) store.put(k, app.got(k)); app.guest = false; app.at = ''; store.put('hall', app.hall); store.put('photo', app.photo); history.replaceState(null, '', location.pathname + location.search); store.put('shared', !!app.hall.room); show(); tell('已存成你的靈堂，之後打開網站就是這一座。'); });
+  // starting over takes two taps when something would be lost; a visitor simply gets the hall back as it was shared
+  const R = $('#reset'), rn = $('#resetnote'); let sure = 0; const calm = () => { clearTimeout(sure); sure = 0; R.textContent = '恢復原樣'; rn.textContent = ''; };
+  R.addEventListener('click', () => {
+    if (app.guest) { app.hall = { ...app.given.hall, room: app.hall.room, own: app.hall.own }; app.photo = app.given.photo; } else {
+      if (!sure && (wording(app.hall) || app.photo)) { R.textContent = '確定恢復原樣'; rn.textContent = store.get('shared') ? '這支裝置會換回空的靈堂。親友看到的不變，打開你傳給他們的連結就能回來。' : '名字、照片和題字都會清掉。'; sure = setTimeout(calm, 8000); rn.scrollIntoView({ block: 'nearest' }); return; }
+      calm(); app.hall = { ...DEFAULT }; app.photo = null; app.part(); store.put('photo', null);
+    }
+    keep(); show(); tell(NOTE); preview(); paint('plaque', 'couplet', 'tablet', 'lantern', 'notice', 'photo', 'name');
+  });
+  $('#mine').addEventListener('click', () => { for (const k of ['incense', 'flowers', 'tea']) store.put(k, app.got(k)); app.claimed(); app.guest = false; app.at = ''; store.put('hall', app.hall); store.put('photo', app.photo); history.replaceState(null, '', location.pathname + location.search); store.put('shared', !!app.hall.room); show(); tell('已存成你的靈堂，之後打開網站就是這一座。'); });
 
   // ---- opening: from the frame it looks at the portrait, from 佈置 at the whole altar
   let fresh = false, before = '';
   app.arrange = (at) => { if (app.busy || app.state !== 'hall') return; tell(app.photo ? MOVE : NOTE); show(); preview(); before = app.name; fresh = false; $('.scroll', A).scrollTop = 0; app.open('arrange'); app.aim(at); };
   $('#open-arrange').addEventListener('click', () => { app.sound.start(); app.arrange('face'); });
   for (const t of ['focusin', 'pointerdown']) A.addEventListener(t, (e) => { const s = e.target.closest?.('fieldset'); if (s) app.aim(s.id === 'portrait' ? 'face' : 'lay'); });
-  app.onclose = (n) => { if (n === 'arrange') app.relaid(); if (n !== 'arrange' || !(fresh || (app.name && app.name !== before))) return; app.stir = 0.7; app.sound.bowl(0.6); };
+  app.onclose = (n) => { if (n === 'arrange') { calm(); app.relaid(); } if (n !== 'arrange' || !(fresh || (app.name && app.name !== before))) return; app.stir = 0.7; app.sound.bowl(0.6); };
 }
